@@ -1,16 +1,30 @@
-# ai-img-lite (v2.2.0)
+<div align="center">
 
-基于 GPT Image 2 / Gemini / Grok 等多模型的纯前端 AI 图片创作与批处理 Web 工具。
+<img src="src/assets/logo.png" alt="ai-img-lite logo" width="84" />
 
-**在线体验**：https://image.876642.xyz （纯前端运行，API Key 与缓存仅保存在当前浏览器本地）
+<h1>ai-img-lite</h1>
 
-> **v2.2.0 更新**：大图预览支持双击放大/缩回、滚轮缩放（1×～4×）、拖动与宽高比显示；OpenAI 预设补齐 `1K / 2K / 4K`、`超高 (xhigh)` / `最高 (max)` 及扩展参数弹出层（透明底、返回格式含 SVG/GIF 原样保存、压缩率、宽松审核）与即时版本说明；「数量」常驻顶栏并支持图生图逐张批处理多抽；页面放宽至 `1480px` 并精简 API 摘要栏；新增 Cloudflare Workers 静态部署配置。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+<p>纯前端、零后端的 AI 图片创作与批处理 Web 工具<br />支持图生图 / 文生图、多服务商兼容 API、局部涂抹重绘、审片对比与单文件离线打开</p>
 
-## v2.0.0 全面重置说明
+<p>
+  <a href="https://image.876642.xyz"><strong>在线体验</strong></a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="DEPLOY.md">部署指南</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
+</p>
 
-`v2.0.0` 是一次彻底的架构与体验重置：**完全抛弃后端登录、服务端代理与数据库历史记录**，回归轻量纯前端工作流——所有图片上传、API 请求、审片对比、格式转换与打包下载均在当前浏览器本地完成，同时支持一键打包成单个 HTML 文件（`dist-single/index.html`），双击即可离线打开使用。界面、交互动效、设置面板与异常处理也全部重做。
+<p>
+  <img src="https://img.shields.io/badge/version-v2.2.0-3b82f6?style=flat-square" alt="Version v2.2.0" />
+  <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue 3" />
+  <img src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square" alt="Vite 8" />
+  <img src="https://img.shields.io/badge/Zero_Backend-100%25_Local-f59e0b?style=flat-square" alt="Zero Backend" />
+</p>
 
-> API Key 只保存在当前浏览器并直接发送给所配置的 API 服务，不会上传到本项目自带的服务器。纯前端不等于 Key 对浏览器不可见：公开部署或多人共用时，建议改用由后端安全保存密钥的代理服务。
+</div>
+
+> [!NOTE]
+> 所有图片处理、本地缓存与导出均在当前浏览器本地完成，API Key 只保存在当前浏览器并直接发送给所配置的 API 服务，不会上传到本项目自带的服务器。公开部署或多人共用时，建议改用由后端安全保存密钥的代理服务。
 
 ## 核心功能
 
