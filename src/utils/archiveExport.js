@@ -148,7 +148,7 @@ export function buildPromptHistoryCsv(history = []) {
 function buildArchiveFilename() {
   const d = new Date()
   const pad = n => String(n).padStart(2, '0')
-  return `image-processor-archive-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`
+  return `ai-img-lite-archive-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`
 }
 
 async function resolveResultZipData(result) {

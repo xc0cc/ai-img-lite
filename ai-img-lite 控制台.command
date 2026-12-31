@@ -3,8 +3,8 @@
 setopt NO_NOMATCH
 
 SCRIPT_DIR="${0:A:h}"
-PID_FILE="$SCRIPT_DIR/.image-processor.pid"
-LOG_FILE="$SCRIPT_DIR/image-processor.log"
+PID_FILE="$SCRIPT_DIR/.ai-img-lite.pid"
+LOG_FILE="$SCRIPT_DIR/ai-img-lite.log"
 APP_URL="http://localhost:3001"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -104,7 +104,7 @@ restart_service() {
 while true; do
   clear
   line
-  echo " Image Processor · macOS 控制台"
+  echo " ai-img-lite · macOS 控制台"
   line
   if is_running; then
     echo " 状态：运行中（PID: $(<"$PID_FILE")）"

@@ -6,6 +6,7 @@ node_modules/
 test-results/
 playwright-report/
 /.image-processor.pid
+/.ai-img-lite.pid
 *.log
 dist/
 dist-single/

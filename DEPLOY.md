@@ -11,8 +11,8 @@
 
 ```bash
 # 1. 克隆仓库
-git clone <your-repo-url> image-processor
-cd image-processor
+git clone <your-repo-url> ai-img-lite
+cd ai-img-lite
 
 # 2. 安装依赖 & 构建
 bash setup.sh
@@ -28,17 +28,17 @@ nohup npm start > server.log 2>&1 &
 
 ### 配置 systemd 服务
 
-创建 `/etc/systemd/system/image-processor.service`：
+创建 `/etc/systemd/system/ai-img-lite.service`：
 
 ```ini
 [Unit]
-Description=Image Processor
+Description=ai-img-lite
 After=network.target
 
 [Service]
 Type=simple
 User=www-data
-WorkingDirectory=/opt/image-processor
+WorkingDirectory=/opt/ai-img-lite
 ExecStart=/usr/bin/node server.js
 Restart=on-failure
 RestartSec=5
@@ -48,7 +48,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/opt/image-processor
+ReadWritePaths=/opt/ai-img-lite
 
 [Install]
 WantedBy=multi-user.target
@@ -56,8 +56,8 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now image-processor
-sudo systemctl status image-processor
+sudo systemctl enable --now ai-img-lite
+sudo systemctl status ai-img-lite
 ```
 
 ### 端口修改
@@ -77,7 +77,7 @@ PORT=8080 npm start
 sudo apt install nginx
 ```
 
-配置 `/etc/nginx/sites-available/image-processor`：
+配置 `/etc/nginx/sites-available/ai-img-lite`：
 
 ```nginx
 server {
@@ -85,8 +85,8 @@ server {
     server_name your-domain.com;
 
     # 日志
-    access_log /var/log/nginx/image-processor.access.log;
-    error_log  /var/log/nginx/image-processor.error.log;
+    access_log /var/log/nginx/ai-img-lite.access.log;
+    error_log  /var/log/nginx/ai-img-lite.error.log;
 
     # 安全头
     add_header X-Content-Type-Options "nosniff" always;
@@ -108,7 +108,7 @@ server {
 > 通过 Nginx 反向代理时，请同时为 Node 服务设置 `TRUST_PROXY=1`（如 systemd 中加 `Environment="TRUST_PROXY=1"`），否则限流器会把所有访客识别为 `127.0.0.1` 共用配额。
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/image-processor /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/ai-img-lite /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -139,13 +139,13 @@ CMD ["node", "server.js"]
 
 ```bash
 # 构建
-docker build -t image-processor .
+docker build -t ai-img-lite .
 
 # 运行
-docker run -d -p 3001:3001 --name image-processor image-processor
+docker run -d -p 3001:3001 --name ai-img-lite ai-img-lite
 
 # 日志
-docker logs -f image-processor
+docker logs -f ai-img-lite
 ```
 
 ### Docker Compose
@@ -222,5 +222,5 @@ git pull
 npm ci
 npx vite build
 # 仅生产依赖变更时才需重启
-systemctl restart image-processor  # 或 docker compose restart
+systemctl restart ai-img-lite  # 或 docker compose restart
 ```

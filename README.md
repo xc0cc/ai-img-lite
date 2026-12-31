@@ -41,7 +41,7 @@
 
 ### macOS 双击启动
 
-在 Finder 中双击 `Image Processor 控制台.command`，然后选择：
+在 Finder 中双击 `ai-img-lite 控制台.command`，然后选择：
 
 1. 启动
 2. 重启

@@ -142,7 +142,7 @@ function handleDownloadMigration() {
   const pad = n => String(n).padStart(2, '0')
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
-  downloadBlob(blob, `image-processor-config-${stamp}.json`)
+  downloadBlob(blob, `ai-img-lite-config-${stamp}.json`)
   notify.success('已导出配置文件')
 }
 
