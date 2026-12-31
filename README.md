@@ -14,7 +14,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/version-v2.2.0-3b82f6?style=flat-square" alt="Version v2.2.0" />
+  <img src="https://img.shields.io/badge/version-v2.3.0-3b82f6?style=flat-square" alt="Version v2.3.0" />
   <img src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/badge/Vue-3-42b883?style=flat-square" alt="Vue 3" />
   <img src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square" alt="Vite 8" />

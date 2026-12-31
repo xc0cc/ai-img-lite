@@ -2185,7 +2185,7 @@ onBeforeUnmount(() => {
             <img class="brand-mark-img" :src="brandLogoUrl" alt="" width="34" height="34" />
           </div>
           <div class="brand-text">
-            <h1>ai-img-lite <span class="version-pill">v2.2</span></h1>
+            <h1>ai-img-lite <span class="version-pill">v2.3</span></h1>
             <span class="subtitle">批量 AI 图片处理与创作工具</span>
           </div>
         </div>
