@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('adds custom providers with independent API keys and models', async ({ page }) => {
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: /Image Processor/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /ai-img-lite/ })).toBeVisible()
   await expect(page.getByText('API 设置')).toBeVisible()
 
   await page.locator('.panel', { hasText: 'API 设置' }).getByRole('button', { name: '管理', exact: true }).click()
