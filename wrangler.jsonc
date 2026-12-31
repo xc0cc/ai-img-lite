@@ -1,5 +1,5 @@
 {
-  "name": "image-processor",
+  "name": "ai-img-lite",
   "compatibility_date": "2026-12-28",
   "assets": {
     "directory": "./dist",
