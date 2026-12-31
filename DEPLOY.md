@@ -182,7 +182,18 @@ npm run build
 # 可部署到: Nginx、Apache、Vercel、Netlify、Cloudflare Pages 等
 ```
 
-**注意**：静态托管时不使用 Node.js 安全头，需在托管平台单独配置。
+**注意**：通用静态托管时不使用 Node.js 安全头，需在托管平台单独配置。
+
+### Cloudflare Workers Static Assets（推荐）
+
+项目已内置 `wrangler.jsonc` 与 `public/_headers`（安全响应头与 `server.js` 保持一致，且 `npm run build:single` 不会混入 `_headers`）：
+
+1. 在 Cloudflare 控制台创建 Worker 并连接 GitHub 仓库。
+2. 构建配置保持默认即可：
+   - **构建命令**：`npm run build`
+   - **部署命令**：`npx wrangler deploy`
+   - **环境变量**：`NODE_VERSION` = `22`（Vite 8 要求 Node 20.19+ / 22.12+）
+3. 部署完成后，可在 **设置 → 域和路由** 中绑定自定义域名（国内访问推荐绑定自有域名）。
 
 ---
 
