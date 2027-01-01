@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { t } from '../i18n/index.js'
 
 const props = defineProps({
   logs: { type: Array, required: true },
@@ -77,11 +78,17 @@ watch(() => stats.value.active > 0, (hasActive) => {
 
 onBeforeUnmount(stopTicker)
 
-const statusLabels = {
-  processing: '请求中',
-  retrying: '重试等待',
-  success: '成功',
-  failed: '失败',
+function statusLabel(status) {
+  if (status === 'processing' || status === 'retrying' || status === 'success' || status === 'failed') {
+    return t(`log.status.${status}`)
+  }
+  return status
+}
+
+function logTypeLabel(type) {
+  if (!type || type === '首次' || type === 'Initial') return t('log.typeInitial')
+  if (type === '重试' || type === 'Retry') return t('log.typeRetry')
+  return type
 }
 
 function formatTime(ts) {
@@ -139,18 +146,18 @@ function formatError(msg) {
         @click="toggleExpanded"
       >
         <span class="log-bar-left">
-          <span class="log-bar-title">请求记录</span>
+          <span class="log-bar-title">{{ t('log.heading') }}</span>
           <span class="count-pill">{{ logs.length }}</span>
-          <span v-if="!logs.length" class="log-empty-hint">暂无请求记录</span>
+          <span v-if="!logs.length" class="log-empty-hint">{{ t('log.empty') }}</span>
           <span v-else class="log-bar-stats">
-            <span v-if="stats.active" class="log-badge status-processing">进行中 {{ stats.active }}</span>
-            <span v-if="stats.success" class="log-badge status-success">成功 {{ stats.success }}</span>
-            <span v-if="stats.failed" class="log-badge status-failed">失败 {{ stats.failed }}</span>
-            <span v-if="stats.avgDurationMs != null" class="log-badge status-avg">均速 {{ formatDuration(stats.avgDurationMs) }}</span>
+            <span v-if="stats.active" class="log-badge status-processing">{{ t('log.activeBadge', { count: stats.active }) }}</span>
+            <span v-if="stats.success" class="log-badge status-success">{{ t('log.successBadge', { count: stats.success }) }}</span>
+            <span v-if="stats.failed" class="log-badge status-failed">{{ t('log.failedBadge', { count: stats.failed }) }}</span>
+            <span v-if="stats.avgDurationMs != null" class="log-badge status-avg">{{ t('log.avgBadge', { duration: formatDuration(stats.avgDurationMs) }) }}</span>
           </span>
         </span>
         <span v-if="logs.length" class="log-bar-expand">
-          <span>{{ expanded ? '收起' : '展开详情' }}</span>
+          <span>{{ expanded ? t('log.collapse') : t('log.expand') }}</span>
           <svg
             class="log-chevron"
             :class="{ open: expanded }"
@@ -173,38 +180,38 @@ function formatError(msg) {
         type="button"
         class="log-clear-btn"
         :disabled="processing"
-        title="清空请求记录"
+        :title="t('log.clearTitle')"
         @click="emit('clear')"
-      >清空</button>
+      >{{ t('common.clear') }}</button>
     </div>
     <div v-if="expanded && logs.length" class="log-table-wrap">
       <table class="log-table">
         <thead>
           <tr>
-            <th>图片名称</th>
-            <th>类型</th>
-            <th>开始时间</th>
-            <th>完成时间</th>
-            <th>用时</th>
-            <th class="log-status-col">状态</th>
+            <th>{{ t('log.colImage') }}</th>
+            <th>{{ t('log.colType') }}</th>
+            <th>{{ t('log.colStart') }}</th>
+            <th>{{ t('log.colEnd') }}</th>
+            <th>{{ t('log.colDuration') }}</th>
+            <th class="log-status-col">{{ t('log.colStatus') }}</th>
             <th>HTTP</th>
-            <th>重试次数</th>
-            <th>失败原因</th>
+            <th>{{ t('log.colRetries') }}</th>
+            <th>{{ t('log.colError') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="l in reversedLogs" :key="l.id">
             <td class="log-name" :title="l.name">{{ l.name }}</td>
-            <td>{{ l.type || '首次' }}</td>
+            <td>{{ logTypeLabel(l.type) }}</td>
             <td>{{ formatTime(l.startTime) }}</td>
             <td>{{ l.endTime ? formatTime(l.endTime) : '-' }}</td>
             <td>{{ logDurationText(l) }}</td>
             <td class="log-status-col">
               <span class="log-badge" :class="`status-${l.status}`">
-                {{ statusLabels[l.status] || l.status }}
+                {{ statusLabel(l.status) }}
               </span>
             </td>
-            <td>{{ l.statusCode === 0 ? '网络错误' : (l.statusCode || '-') }}</td>
+            <td>{{ l.statusCode === 0 ? t('log.networkError') : (l.statusCode || '-') }}</td>
             <td>{{ l.retryCount }}</td>
             <td class="log-error" :title="l.status === 'failed' ? formatError(l.error) : ''">
               {{ l.status === 'failed' ? formatError(l.error) : '-' }}

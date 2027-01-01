@@ -12,6 +12,7 @@ export default defineConfig({
   },
   use: {
     baseURL: 'http://127.0.0.1:5173/',
+    locale: 'zh-CN',
     trace: 'on-first-retry',
   },
   projects: [

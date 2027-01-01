@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { promptDialog } from '../composables/useFeedback.js'
+import { t } from '../i18n/index.js'
 import { useHorizontalGallery } from '../composables/useHorizontalGallery.js'
 import { useLightboxZoom } from '../composables/useLightboxZoom.js'
 import { formatAspectRatio } from '../utils/image.js'
@@ -67,7 +68,7 @@ const previewSpecText = computed(() => {
   if (!item) return ''
   const order = props.images.length >= 2
     ? (props.batchMode === 'multi'
-      ? `图${previewIndex.value + 1} / ${props.images.length}`
+      ? t('gallery.previewCounter', { index: previewIndex.value + 1, total: props.images.length })
       : `${previewIndex.value + 1} / ${props.images.length}`)
     : ''
   const d = dimensionsMap[item.id]
@@ -179,11 +180,11 @@ function onCardDragEnd() {
 
 async function editCardPrompt(img) {
   const next = await promptDialog({
-    title: `单图微调提示词 · ${img.name}`,
-    message: '为这张图设置单独提示词（仅发此词，会替代左侧全局提示词，不会拼接；仅逐张批处理时生效）；留空则沿用左侧全局提示词。',
-    placeholder: '留空使用全局提示词...',
+    title: t('gallery.customPromptTitle', { name: img.name }),
+    message: t('gallery.customPromptMessage'),
+    placeholder: t('gallery.customPromptPlaceholder'),
     defaultValue: img.customPrompt || '',
-    confirmText: '保存',
+    confirmText: t('common.save'),
   })
   if (next === null) return
   emit('update-prompt', { id: img.id, customPrompt: next.trim() })
@@ -205,44 +206,44 @@ function handleSaveMask(payload) {
     <div class="gallery-header">
       <div class="gallery-header-left">
         <h2>
-          已上传图片
+          {{ t('gallery.title') }}
           <span class="count-pill">{{ images.length }}</span>
         </h2>
         <div
           v-if="images.length >= 2"
           class="batch-mode-switch"
           role="group"
-          aria-label="多图处理方式"
+          :aria-label="t('gallery.batchModeAria')"
         >
           <button
             type="button"
             class="batch-mode-btn"
             :class="{ active: batchMode !== 'multi' }"
             :disabled="processing"
-            title="每张图片分别发一次请求"
+            :title="t('gallery.singleBatchTitle')"
             @click="emit('update:batchMode', 'each')"
-          >逐张批处理</button>
+          >{{ t('gallery.singleBatchLabel') }}</button>
           <button
             type="button"
             class="batch-mode-btn"
             :class="{ active: batchMode === 'multi' }"
             :disabled="processing"
-            title="将队列内全部图片合并为单次多图参考请求（如换装、风格迁移、融合）"
+            :title="t('gallery.multiRefTitle')"
             @click="emit('update:batchMode', 'multi')"
-          >多图参考</button>
+          >{{ t('gallery.multiRefLabel') }}</button>
         </div>
         <span v-if="images.length >= 2" class="gallery-sort-hint">
-          {{ batchMode === 'multi' ? '按队列顺序合并发送，可拖拽排序' : '可拖拽排序' }}
+          {{ batchMode === 'multi' ? t('gallery.multiRefHint') : t('gallery.singleBatchHint') }}
         </span>
       </div>
-      <button class="btn btn-clear" :disabled="processing" @click="emit('clear')">清空</button>
+      <button class="btn btn-clear" :disabled="processing" @click="emit('clear')">{{ t('common.clear') }}</button>
     </div>
     <div class="gallery-strip">
       <button
         v-if="canScrollLeft"
         type="button"
         class="gallery-arrow gallery-arrow-left"
-        aria-label="向左滚动"
+        :aria-label="t('gallery.scrollLeftAria')"
         @click="scrollByStep(-1)"
       >‹</button>
       <div
@@ -269,41 +270,41 @@ function handleSaveMask(payload) {
           >
             <div class="gallery-thumb-wrap clickable" @click="openPreview(img)">
               <img :src="img.previewUrl || img.dataUrl" :alt="img.name" draggable="false" @load="onThumbLoad(img, $event)" />
-              <span v-if="batchMode === 'multi' && images.length >= 2" class="thumb-order-badge">图{{ idx + 1 }}</span>
-              <span v-else-if="img.compressed" class="thumb-badge" :title="`${img.width} × ${img.height}`">已缩放</span>
+              <span v-if="batchMode === 'multi' && images.length >= 2" class="thumb-order-badge">{{ t('gallery.orderBadge', { index: idx + 1 }) }}</span>
+              <span v-else-if="img.compressed" class="thumb-badge" :title="`${img.width} × ${img.height}`">{{ t('gallery.resizedBadge') }}</span>
               <span
                 v-if="batchMode !== 'multi' && img.customPrompt"
                 class="thumb-prompt-badge"
-                :title="`单图提示词：${img.customPrompt}`"
-              >自定词</span>
+                :title="t('gallery.customPromptBadgeTitle', { prompt: img.customPrompt })"
+              >{{ t('gallery.customPromptBadge') }}</span>
               <button
                 v-if="batchMode !== 'multi' && img.maskBlob"
                 type="button"
                 class="thumb-mask-badge"
                 :disabled="processing"
-                title="点击编辑局部涂抹区域"
+                :title="t('gallery.maskBadgeTitle')"
                 @click.stop="openMaskEditor(img)"
-              >局部</button>
+              >{{ t('gallery.maskBadge') }}</button>
               <button
                 v-if="batchMode !== 'multi'"
                 class="btn-card-mask"
                 :class="{ active: Boolean(img.maskBlob) }"
                 type="button"
                 :disabled="processing"
-                :title="img.maskBlob ? '编辑局部涂抹区域' : '局部涂抹重绘'"
-                :aria-label="`涂抹 ${img.name}`"
+                :title="img.maskBlob ? t('gallery.maskBtnEditTitle') : t('gallery.maskBtnAddTitle')"
+                :aria-label="t('gallery.maskBtnAria', { name: img.name })"
                 @click.stop="openMaskEditor(img)"
-              >涂</button>
+              >{{ t('gallery.maskBtnChar') }}</button>
               <button
                 v-if="batchMode !== 'multi'"
                 class="btn-card-prompt"
                 :class="{ active: Boolean(img.customPrompt) }"
                 type="button"
-                :title="img.customPrompt ? `单图提示词（仅发此词，替代左侧全局提示词）：${img.customPrompt}（点击修改）` : '为这张图设置单独提示词（仅发此词，替代左侧全局提示词）'"
-                :aria-label="`设置 ${img.name} 独立提示词`"
+                :title="img.customPrompt ? t('gallery.promptBtnEditTitle', { prompt: img.customPrompt }) : t('gallery.promptBtnAddTitle')"
+                :aria-label="t('gallery.promptBtnAria', { name: img.name })"
                 @click.stop="editCardPrompt(img)"
-              >词</button>
-              <button class="btn-remove" type="button" aria-label="移除图片" @click.stop="emit('remove', img.id)">&#x2715;</button>
+              >{{ t('gallery.promptBtnChar') }}</button>
+              <button class="btn-remove" type="button" :aria-label="t('gallery.removeAria')" @click.stop="emit('remove', img.id)">&#x2715;</button>
             </div>
             <div class="gallery-info">
               <span class="gallery-name" :title="img.name">{{ img.name }}</span>
@@ -316,7 +317,7 @@ function handleSaveMask(payload) {
         v-if="canScrollRight"
         type="button"
         class="gallery-arrow gallery-arrow-right"
-        aria-label="向右滚动"
+        :aria-label="t('gallery.scrollRightAria')"
         @click="scrollByStep(1)"
       >›</button>
     </div>
@@ -329,7 +330,7 @@ function handleSaveMask(payload) {
               <span class="lightbox-title" :title="previewItem.name">{{ previewItem.name }}</span>
               <span v-if="previewSpecText" class="lightbox-spec-pill">{{ previewSpecText }}</span>
             </div>
-            <button type="button" class="btn btn-small btn-secondary-soft" aria-label="关闭预览" @click="closePreview">×</button>
+            <button type="button" class="btn btn-small btn-secondary-soft" :aria-label="t('gallery.closePreviewAria')" @click="closePreview">×</button>
           </div>
 
           <div
@@ -344,7 +345,7 @@ function handleSaveMask(payload) {
               v-if="images.length > 1"
               type="button"
               class="lightbox-nav lightbox-prev"
-              aria-label="上一张"
+              :aria-label="t('gallery.prevAria')"
               @click="stepPreview(-1)"
             >‹</button>
             <div
@@ -368,7 +369,7 @@ function handleSaveMask(payload) {
               v-if="zoom.isZoomed.value"
               type="button"
               class="lightbox-zoom-pill"
-              title="点击还原为适应窗口"
+              :title="t('gallery.zoomResetTitle')"
               @click.stop="zoom.reset(true)"
             >
               {{ zoom.zoomPercent.value }}%
@@ -377,21 +378,21 @@ function handleSaveMask(payload) {
               v-if="images.length > 1"
               type="button"
               class="lightbox-nav lightbox-next"
-              aria-label="下一张"
+              :aria-label="t('gallery.nextAria')"
               @click="stepPreview(1)"
             >›</button>
           </div>
 
           <div v-if="batchMode !== 'multi' && previewItem.customPrompt" class="lightbox-prompt-bar">
-            <span class="lightbox-prompt-label">单图提示词</span>
+            <span class="lightbox-prompt-label">{{ t('gallery.promptLabel') }}</span>
             <span class="lightbox-prompt-text" :title="previewItem.customPrompt">{{ previewItem.customPrompt }}</span>
           </div>
 
           <div class="lightbox-footer">
             <span class="lightbox-hint">
-              双击/滚轮缩放 ·
-              <template v-if="images.length > 1">← / → 切换 · </template>
-              Esc 关闭
+              {{ t('gallery.hintZoom') }}
+              <template v-if="images.length > 1">{{ t('gallery.hintSwitch') }}</template>
+              {{ t('gallery.hintClose') }}
             </span>
             <div class="lightbox-actions">
               <button
@@ -400,20 +401,20 @@ function handleSaveMask(payload) {
                 class="btn btn-secondary"
                 :disabled="processing"
                 @click="openMaskEditor(previewItem)"
-              >{{ previewItem.maskBlob ? '编辑涂抹' : '局部涂抹' }}</button>
+              >{{ previewItem.maskBlob ? t('gallery.editMask') : t('gallery.addMask') }}</button>
               <button
                 v-if="batchMode !== 'multi'"
                 type="button"
                 class="btn btn-secondary"
                 @click="editCardPrompt(previewItem)"
-              >{{ previewItem.customPrompt ? '修改单图词' : '设单图词' }}</button>
+              >{{ previewItem.customPrompt ? t('gallery.editCustomPrompt') : t('gallery.addCustomPrompt') }}</button>
               <button
                 type="button"
                 class="btn btn-clear"
                 :disabled="processing"
                 @click="handleRemoveFromPreview(previewItem)"
-              >移除</button>
-              <button type="button" class="btn btn-secondary" @click="closePreview">关闭</button>
+              >{{ t('common.remove') }}</button>
+              <button type="button" class="btn btn-secondary" @click="closePreview">{{ t('common.close') }}</button>
             </div>
           </div>
         </div>

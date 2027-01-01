@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { notify } from '../composables/useFeedback.js'
 import { prepareUploadImagesBatch } from '../utils/image.js'
+import { t } from '../i18n/index.js'
 
 const props = defineProps({
   maxEdge: { type: Number, default: 0 },
@@ -49,11 +50,11 @@ async function handleFiles(files) {
     if (uploaded.length) {
       emit('upload', uploaded)
       if (compressedCount > 0) {
-        notify.info(`已载入 ${uploaded.length} 张图片，其中 ${compressedCount} 张已自动缩放至 ${props.maxEdge}px 以内`)
+        notify.info(t('uploader.loadedCompressed', { total: uploaded.length, compressed: compressedCount, maxEdge: props.maxEdge }))
       }
     }
     if (failedCount > 0) {
-      notify.warning(`${failedCount} 张图片读取失败，已自动跳过`)
+      notify.warning(t('uploader.readFailedSkipped', { count: failedCount }))
     }
   } finally {
     localProgress.value = null
@@ -78,23 +79,23 @@ async function handleFiles(files) {
           </svg>
         </div>
         <p v-if="activeProgress" class="upload-loading-text">
-          正在载入 {{ activeProgress.done }} / {{ activeProgress.total }} 张图片...
+          {{ t('uploader.loadingProgress', { done: activeProgress.done, total: activeProgress.total }) }}
         </p>
-        <p v-else>拖放图片到这里，或点击继续添加</p>
+        <p v-else>{{ t('uploader.dropMore') }}</p>
       </div>
       <div class="compact-right">
         <div class="upload-toolbar" @click.stop>
           <label class="upload-resize-option" for="upload-max-edge">
-            <span>缩边</span>
+            <span>{{ t('uploader.maxEdgeShort') }}</span>
             <select id="upload-max-edge" :value="maxEdge" @change="onMaxEdgeChange">
-              <option :value="0">原图</option>
+              <option :value="0">{{ t('uploader.original') }}</option>
               <option :value="2048">≤ 2048px</option>
               <option :value="1536">≤ 1536px</option>
               <option :value="1024">≤ 1024px</option>
             </select>
           </label>
         </div>
-        <p class="upload-hint">支持 Ctrl/Cmd+V 粘贴</p>
+        <p class="upload-hint">{{ t('uploader.hintCompact') }}</p>
       </div>
     </template>
     <template v-else>
@@ -106,18 +107,18 @@ async function handleFiles(files) {
         </svg>
       </div>
       <p v-if="activeProgress" class="upload-loading-text">
-        正在载入 {{ activeProgress.done }} / {{ activeProgress.total }} 张图片...
+        {{ t('uploader.loadingProgress', { done: activeProgress.done, total: activeProgress.total }) }}
       </p>
-      <p v-else>拖放图片到这里，或点击选择文件</p>
-      <p class="upload-hint">支持 PNG / JPG / WebP / GIF，可批量选择或直接 Ctrl/Cmd+V 粘贴</p>
+      <p v-else>{{ t('uploader.dropInitial') }}</p>
+      <p class="upload-hint">{{ t('uploader.hintFull') }}</p>
       <div class="upload-toolbar" @click.stop>
         <label class="upload-resize-option" for="upload-max-edge">
-          <span>上传前缩边</span>
+          <span>{{ t('uploader.maxEdgeLabel') }}</span>
           <select id="upload-max-edge" :value="maxEdge" @change="onMaxEdgeChange">
-            <option :value="0">原图不缩放</option>
-            <option :value="2048">长边 ≤ 2048px</option>
-            <option :value="1536">长边 ≤ 1536px</option>
-            <option :value="1024">长边 ≤ 1024px</option>
+            <option :value="0">{{ t('uploader.originalNoResize') }}</option>
+            <option :value="2048">{{ t('uploader.maxEdgeOption', { px: 2048 }) }}</option>
+            <option :value="1536">{{ t('uploader.maxEdgeOption', { px: 1536 }) }}</option>
+            <option :value="1024">{{ t('uploader.maxEdgeOption', { px: 1024 }) }}</option>
           </select>
         </label>
       </div>

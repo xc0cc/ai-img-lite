@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { notify } from '../composables/useFeedback.js'
 import { exportMaskPngFromPaintCanvas, loadMaskBlobToPaintCanvas } from '../utils/mask.js'
+import { t } from '../i18n/index.js'
 
 const MAX_HISTORY_STEPS = 20
 const MIN_SCALE = 1
@@ -48,8 +49,8 @@ const historyStack = []
 
 const modeTip = computed(() =>
   props.apiMode === 'chat'
-    ? '当前模型走 Chat 接口，将自动附加红色涂抹引导图进行局部编辑 · 滚轮缩放 · 空格拖动'
-    : '涂抹区域将作为透明 Mask 交由 AI 局部重绘 · 滚轮缩放 · 空格拖动'
+    ? t('mask.chatHint')
+    : t('mask.imagesHint')
 )
 
 const imageSrc = computed(() => props.image?.previewUrl || props.image?.dataUrl || '')
@@ -209,7 +210,7 @@ async function initCanvas() {
     try {
       await loadMaskBlobToPaintCanvas(props.image.maskBlob, canvas)
     } catch {
-      notify.warning('未能还原上次涂抹区域，已重置为空画布')
+      notify.warning(t('mask.restoreFailed'))
     }
   }
   pushHistory()
@@ -414,7 +415,7 @@ async function handleSave() {
       maskKeepRatio: keepOriginalRatio.value,
     })
   } catch (e) {
-    notify.error(`保存涂抹失败：${e?.message || '未知错误'}`)
+    notify.error(t('mask.saveFailed', { error: e?.message || t('common.unknownError') }))
   } finally {
     saving.value = false
   }
@@ -481,13 +482,13 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div class="modal-overlay mask-modal-overlay" @click.self="emit('close')">
-      <div class="mask-modal-dialog" role="dialog" aria-modal="true" :aria-label="`局部涂抹 · ${image.name}`">
+      <div class="mask-modal-dialog" role="dialog" aria-modal="true" :aria-label="t('mask.dialogAria', { name: image.name })">
         <div class="mask-modal-header">
           <div class="mask-modal-title-group">
-            <h3 class="mask-modal-title">局部涂抹 · {{ image.name }}</h3>
+            <h3 class="mask-modal-title">{{ t('mask.title', { name: image.name }) }}</h3>
             <p class="mask-modal-tip">{{ modeTip }}</p>
           </div>
-          <button type="button" class="mask-modal-close" aria-label="关闭" @click="emit('close')">×</button>
+          <button type="button" class="mask-modal-close" :aria-label="t('mask.closeAria')" @click="emit('close')">×</button>
         </div>
 
         <div
@@ -569,72 +570,72 @@ onBeforeUnmount(() => {
             v-model="promptText"
             type="text"
             class="mask-prompt-input"
-            placeholder="可选：输入这张图的局部重绘提示词（留空沿用左侧全局提示词）"
-            aria-label="局部重绘提示词"
+            :placeholder="t('mask.promptPlaceholder')"
+            :aria-label="t('mask.promptAria')"
           />
           <label
             class="mask-ratio-toggle"
-            title="勾选后忽略顶栏强制比例设置，按原图比例重绘"
+            :title="t('mask.keepRatioTitle')"
           >
             <input v-model="keepOriginalRatio" type="checkbox" />
-            <span>保持原图比例</span>
+            <span>{{ t('mask.keepRatioLabel') }}</span>
           </label>
         </div>
 
         <div class="mask-modal-footer">
           <div class="mask-tools">
-            <div class="mask-tool-switch" role="group" aria-label="涂抹工具">
+            <div class="mask-tool-switch" role="group" :aria-label="t('mask.toolGroupAria')">
               <button
                 type="button"
                 class="mask-tool-btn"
                 :class="{ active: tool === 'brush' }"
                 @click="tool = 'brush'"
-              >画笔</button>
+              >{{ t('mask.toolBrush') }}</button>
               <button
                 type="button"
                 class="mask-tool-btn"
                 :class="{ active: tool === 'lasso' }"
-                title="沿物体轮廓一笔画圈，松手自动填红"
+                :title="t('mask.toolLassoTitle')"
                 @click="tool = 'lasso'"
-              >套索</button>
+              >{{ t('mask.toolLasso') }}</button>
               <button
                 type="button"
                 class="mask-tool-btn"
                 :class="{ active: tool === 'rect' }"
-                title="拖动拉框，松手自动填红"
+                :title="t('mask.toolRectTitle')"
                 @click="tool = 'rect'"
-              >矩形</button>
+              >{{ t('mask.toolRect') }}</button>
               <button
                 type="button"
                 class="mask-tool-btn"
                 :class="{ active: tool === 'eraser' }"
                 @click="tool = 'eraser'"
-              >橡皮擦</button>
+              >{{ t('mask.toolEraser') }}</button>
             </div>
             <label class="mask-size-control" :class="{ 'is-disabled': !isBrushTool }">
-              <span>笔刷 {{ brushSize }}px</span>
+              <span>{{ t('mask.brushSize', { size: brushSize }) }}</span>
               <input v-model.number="brushSize" type="range" min="6" max="120" step="2" :disabled="!isBrushTool" />
             </label>
             <button
               type="button"
               class="btn btn-secondary btn-sm mask-zoom-btn"
               :disabled="scale <= 1"
-              :title="scale > 1 ? '点击还原为 100%' : '使用鼠标滚轮缩放画布，按住空格拖动'"
+              :title="scale > 1 ? t('mask.zoomResetTitle') : t('mask.zoomHintTitle')"
               @click="resetView"
             >{{ zoomPercent }}%</button>
             <button
               type="button"
               class="btn btn-secondary btn-sm"
-              title="将已选区与未选区互换（例如圈住主体后反选换背景）"
+              :title="t('mask.invertTitle')"
               @click="invertMask"
-            >反选</button>
-            <button type="button" class="btn btn-secondary btn-sm" :disabled="!canUndo" @click="undo">撤销</button>
-            <button type="button" class="btn btn-clear btn-sm" @click="clearMask">清空</button>
+            >{{ t('mask.invert') }}</button>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="!canUndo" @click="undo">{{ t('mask.undo') }}</button>
+            <button type="button" class="btn btn-clear btn-sm" @click="clearMask">{{ t('common.clear') }}</button>
           </div>
           <div class="mask-actions">
-            <button type="button" class="btn btn-secondary" @click="emit('close')">取消</button>
+            <button type="button" class="btn btn-secondary" @click="emit('close')">{{ t('common.cancel') }}</button>
             <button type="button" class="btn btn-primary" :disabled="saving || !imageReady" @click="handleSave">
-              {{ saving ? '保存中...' : '保存涂抹' }}
+              {{ saving ? t('mask.saving') : t('mask.saveBtn') }}
             </button>
           </div>
         </div>

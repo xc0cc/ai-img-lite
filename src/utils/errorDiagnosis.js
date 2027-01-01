@@ -1,48 +1,50 @@
+import { t } from '../i18n/index.js'
+
 export const FAILURE_CATEGORIES = {
   rate_limit: {
     key: 'rate_limit',
-    label: '限流',
-    hint: '建议降低并发数，或开启异常自动重试后稍等再试',
+    get label() { return t('error.rate_limit.label') },
+    get hint() { return t('error.rate_limit.hint') },
   },
   gateway: {
     key: 'gateway',
-    label: '服务波动',
-    hint: '供应商网关繁忙或不稳定，建议稍后重试或避开高峰期',
+    get label() { return t('error.gateway.label') },
+    get hint() { return t('error.gateway.hint') },
   },
   auth: {
     key: 'auth',
-    label: '鉴权/额度',
-    hint: '请检查 API Key 是否有效、权限足够或账户余额充足',
+    get label() { return t('error.auth.label') },
+    get hint() { return t('error.auth.hint') },
   },
   safety: {
     key: 'safety',
-    label: '安全拦截',
-    hint: '模型拒绝了当前提示词或图片内容，建议调整描述词后重试',
+    get label() { return t('error.safety.label') },
+    get hint() { return t('error.safety.hint') },
   },
   timeout: {
     key: 'timeout',
-    label: '超时',
-    hint: '可在 API 高级设置调大请求超时时间，或开启上传前缩边',
+    get label() { return t('error.timeout.label') },
+    get hint() { return t('error.timeout.hint') },
   },
   network: {
     key: 'network',
-    label: '网络/跨域',
-    hint: '请检查网络连接、Base URL 或服务商是否开启浏览器 CORS',
+    get label() { return t('error.network.label') },
+    get hint() { return t('error.network.hint') },
   },
   bad_request: {
     key: 'bad_request',
-    label: '参数不兼容',
-    hint: '请检查模型对应的 Images/Chat 接口模式，以及尺寸/画质预设',
+    get label() { return t('error.bad_request.label') },
+    get hint() { return t('error.bad_request.hint') },
   },
   cancelled: {
     key: 'cancelled',
-    label: '已取消',
-    hint: '任务已手动取消或中断，可随时重新发起',
+    get label() { return t('error.cancelled.label') },
+    get hint() { return t('error.cancelled.hint') },
   },
   other: {
     key: 'other',
-    label: '其他错误',
-    hint: '可展开底部请求记录查看完整返回信息',
+    get label() { return t('error.other.label') },
+    get hint() { return t('error.other.hint') },
   },
 }
 
@@ -58,7 +60,7 @@ export function diagnoseError(errorMsg, explicitStatusCode = null) {
   const lower = raw.toLowerCase()
   const code = extractStatusCode(raw, explicitStatusCode)
 
-  if (raw === '已取消' || /已中断|页面刷新中断/.test(raw)) {
+  if (/^(?:已取消|cancelled|canceled)$|已中断|页面刷新中断|interrupted|page refresh/i.test(raw)) {
     return { ...FAILURE_CATEGORIES.cancelled, code }
   }
   if (code === 429 || /rate.?limit|too many requests|限流/.test(lower)) {
@@ -67,18 +69,18 @@ export function diagnoseError(errorMsg, explicitStatusCode = null) {
   if (code === 408 || /超时|timeout|timed out/.test(lower)) {
     return { ...FAILURE_CATEGORIES.timeout, code: code ?? 408 }
   }
-  if (code === 401 || code === 403 || code === 402 || /unauthorized|invalid.?api.?key|insufficient.?quota|balance|余额|额度|认证失败/.test(lower)) {
+  if (code === 401 || code === 403 || code === 402 || /unauthorized|invalid.?api.?key|insufficient.?quota|balance|auth failed|余额|额度|认证失败|鉴权失败/.test(lower)) {
     return { ...FAILURE_CATEGORIES.auth, code }
   }
   if (
-    /模型仅返回文本|model returned text only|safety|content.?policy|moderation|blocked|prohibited|nsfw|inappropriate|cannot generate|can't generate|violat/.test(lower)
+    /模型仅返回文本|仅返回文本|model returned text only|text only|safety|content.?policy|moderation|blocked|prohibited|nsfw|inappropriate|cannot generate|can't generate|violat/.test(lower)
   ) {
     return { ...FAILURE_CATEGORIES.safety, code }
   }
   if ((code != null && code >= 500) || /bad gateway|service unavailable|gateway timeout|internal server error|overloaded/.test(lower)) {
     return { ...FAILURE_CATEGORIES.gateway, code }
   }
-  if (code === 0 || /网络请求失败|failed to fetch|networkerror|cors|非 json 响应/.test(lower)) {
+  if (code === 0 || /网络请求失败|network request failed|failed to fetch|networkerror|cors|非 json 响应|non-json response/.test(lower)) {
     return { ...FAILURE_CATEGORIES.network, code }
   }
   if (code === 400 || code === 404 || code === 422 || /invalid|unsupported|not found|size|quality|model/.test(lower)) {

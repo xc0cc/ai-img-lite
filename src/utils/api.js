@@ -1,4 +1,5 @@
 import { DEFAULT_RETRY_RULES, normalizeRetryRules, resolveOpenAiPixelSize } from './apiCatalog.js'
+import { createCancelError, isCancelError, t } from '../i18n/index.js'
 
 const DEFAULT_BASE_URL = 'https://api.openai.com'
 const DEFAULT_MODEL = 'gpt-image-2'
@@ -242,23 +243,24 @@ export async function testApiConnection(baseUrl, apiKey, signal, timeoutMs = 150
         latencyMs,
         modelCount,
         message: modelCount != null
-          ? `连接正常（${latencyMs} ms，检测到 ${modelCount} 个模型）`
-          : `连接正常（${latencyMs} ms）`,
+          ? t('api.connOkWithModels', { ms: latencyMs, count: modelCount })
+          : t('api.connOk', { ms: latencyMs }),
       }
     }
 
     const detail = sanitizeErrorBody(await res.text().catch(() => ''), apiKey)
     let message
     if (res.status === 401 || res.status === 403) {
-      message = `认证失败（HTTP ${res.status}），请检查 API Key 是否正确或已过期`
+      message = t('api.connAuthFail', { status: res.status })
     } else if (res.status === 404) {
-      message = '接口路径不存在（HTTP 404），请检查 Base URL 是否正确'
+      message = t('api.connNotFound')
     } else if (res.status === 429) {
-      message = '服务可连通，但当前触发限流（HTTP 429）'
+      message = t('api.connRateLimit')
     } else if (res.status >= 500) {
-      message = `服务商暂时异常（HTTP ${res.status}）`
+      message = t('api.connServerError', { status: res.status })
     } else {
-      message = `连接异常（HTTP ${res.status}）${detail ? `：${detail.slice(0, 100)}` : ''}`
+      const detailSuffix = detail ? `: ${detail.slice(0, 100)}` : ''
+      message = t('api.connUnexpected', { status: res.status, detail: detailSuffix })
     }
     return { ok: false, status: res.status, latencyMs, modelCount: null, message }
   } catch (e) {
@@ -269,11 +271,11 @@ export async function testApiConnection(baseUrl, apiKey, signal, timeoutMs = 150
         status: 408,
         latencyMs,
         modelCount: null,
-        message: `连接超时（${Math.max(1, Math.round(timeoutMs / 1000))} 秒），请检查网络或代理地址`,
+        message: t('api.connTimeout', { sec: Math.max(1, Math.round(timeoutMs / 1000)) }),
       }
     }
-    if (e?.message === '已取消' || (e instanceof DOMException && e.name === 'AbortError')) {
-      throw new Error('已取消')
+    if (isCancelError(e)) {
+      throw createCancelError()
     }
     if (e instanceof TypeError) {
       return {
@@ -281,7 +283,7 @@ export async function testApiConnection(baseUrl, apiKey, signal, timeoutMs = 150
         status: 0,
         latencyMs,
         modelCount: null,
-        message: '无法连接（地址不可达，或该服务商未开启浏览器跨域 CORS）',
+        message: t('api.connNetwork'),
       }
     }
     return {
@@ -289,19 +291,19 @@ export async function testApiConnection(baseUrl, apiKey, signal, timeoutMs = 150
       status: 0,
       latencyMs,
       modelCount: null,
-      message: sanitizeErrorBody(`连接失败：${e?.message || '未知错误'}`, apiKey),
+      message: sanitizeErrorBody(t('api.connFailed', { error: e?.message || t('common.unknownError') }), apiKey),
     }
   }
 }
 
 function sleep(ms, signal) {
   if (signal?.aborted) {
-    return Promise.reject(new Error('已取消'))
+    return Promise.reject(createCancelError())
   }
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer)
-      reject(new Error('已取消'))
+      reject(createCancelError())
     }
     const timer = setTimeout(() => {
       if (signal) signal.removeEventListener('abort', onAbort)
@@ -335,7 +337,7 @@ function computeRetryDelay(baseDelay, retryAfterMs) {
 }
 
 async function fetchWithTimeout(url, options, timeoutMs, externalSignal) {
-  if (externalSignal?.aborted) throw new Error('已取消')
+  if (externalSignal?.aborted) throw createCancelError()
   const useTimeout = typeof timeoutMs === 'number' && timeoutMs > 0
   if (!useTimeout) {
     return fetch(url, { ...options, signal: externalSignal })
@@ -356,11 +358,11 @@ async function fetchWithTimeout(url, options, timeoutMs, externalSignal) {
     return await fetch(url, { ...options, signal: controller.signal })
   } catch (e) {
     if (timedOut) {
-      const err = new Error('请求超时')
+      const err = new Error(t('api.reqTimeout'))
       err.isTimeout = true
       throw err
     }
-    if (externalSignal?.aborted) throw new Error('已取消')
+    if (externalSignal?.aborted) throw createCancelError()
     throw e
   } finally {
     clearTimeout(timer)
@@ -389,7 +391,7 @@ async function parseJsonResponse(res, apiKey = '') {
   } catch {
     const snippet = sanitizeErrorBody(raw.replace(/\s+/g, ' ').trim().slice(0, 120), apiKey)
     throw makeNoImageError(
-      `API error ${res.status || 200}: 服务返回非 JSON 响应（可能是网关/CDN 拦截或接口路径有误）${snippet ? `：${snippet}` : ''}`
+      t('api.nonJsonResp', { status: res.status || 200, snippet: snippet ? `: ${snippet}` : '' })
     )
   }
 }
@@ -400,7 +402,7 @@ async function fetchWithRetry(doFetch, retry429, maxRetries, signal, onRetry, re
   let delay = retryDelayMs
   let count = 0
   while (true) {
-    if (signal?.aborted) throw new Error('已取消')
+    if (signal?.aborted) throw createCancelError()
 
     let res
     try {
@@ -409,8 +411,8 @@ async function fetchWithRetry(doFetch, retry429, maxRetries, signal, onRetry, re
       if (e?.isTimeout) {
         if (!retry429 || !rules.networkTimeout || count >= limit) {
           throw new Error(retry429 && rules.networkTimeout && limit > 0
-            ? `API error 408: 请求超时，已重试 ${limit} 次`
-            : 'API error 408: 请求超时')
+            ? t('api.timeoutRetried', { limit })
+            : t('api.timeoutNoRetry'))
         }
         count++
         if (onRetry) onRetry(408, count)
@@ -419,14 +421,14 @@ async function fetchWithRetry(doFetch, retry429, maxRetries, signal, onRetry, re
         continue
       }
       if (e instanceof DOMException && e.name === 'AbortError') {
-        throw new Error('已取消')
+        throw createCancelError()
       }
       // Network errors (Failed to fetch / NetworkError) — respect retry429 toggle & rule
-      if (e instanceof TypeError && e.message !== '已取消') {
+      if (e instanceof TypeError && !isCancelError(e)) {
         if (!retry429 || !rules.networkTimeout || count >= limit) {
           throw new Error(retry429 && rules.networkTimeout && limit > 0
-            ? `API error 0: 网络请求失败，已重试 ${limit} 次`
-            : 'API error 0: 网络请求失败')
+            ? t('api.networkRetried', { limit })
+            : t('api.networkNoRetry'))
         }
         count++
         if (onRetry) onRetry(0, count)
@@ -444,7 +446,7 @@ async function fetchWithRetry(doFetch, retry429, maxRetries, signal, onRetry, re
       } catch (e) {
         if (e?.isNoImage && retry429 && rules.noImage) {
           if (count >= limit) {
-            throw new Error(limit > 0 ? `${e.message}（已重试 ${limit} 次）` : e.message)
+            throw new Error(limit > 0 ? t('api.retriedSuffix', { msg: e.message, limit }) : e.message)
           }
           count++
           if (onRetry) onRetry(res.status || 200, count)
@@ -458,7 +460,7 @@ async function fetchWithRetry(doFetch, retry429, maxRetries, signal, onRetry, re
 
     const errBody = await res.text()
     if (retry429 && shouldRetryStatus(res.status, rules)) {
-      if (count >= limit) throw new Error(`API error ${res.status}: 重试耗尽 (${limit} 次)`)
+      if (count >= limit) throw new Error(t('api.retriesExhausted', { status: res.status, limit }))
       const retryAfterMs = parseRetryAfterMs(res.headers?.get?.('retry-after'))
       count++
       if (onRetry) onRetry(res.status, count)
@@ -746,17 +748,17 @@ function parseChatResponse(data) {
 }
 
 function summarizeProbeError(err, apiKey = '') {
-  const msg = String(err?.message || '未知错误')
+  const msg = String(err?.message || t('common.unknownError'))
   const codeMatch = msg.match(/API error (\d+)/)
   const statusCode = codeMatch ? parseInt(codeMatch[1], 10) : null
-  if (statusCode === 401 || statusCode === 403) return { statusCode, message: `鉴权失败 (${statusCode})` }
-  if (statusCode === 404) return { statusCode, message: '不支持此接口 (404)' }
-  if (statusCode === 400) return { statusCode, message: '参数或模型不支持 (400)' }
-  if (statusCode === 429) return { statusCode, message: '触发限流 (429)' }
-  if (statusCode === 408) return { statusCode, message: '请求超时 (408)' }
-  if (statusCode === 0) return { statusCode, message: '网络或跨域错误' }
+  if (statusCode === 401 || statusCode === 403) return { statusCode, message: t('api.probeAuthFail', { status: statusCode }) }
+  if (statusCode === 404) return { statusCode, message: t('api.probeNotFound') }
+  if (statusCode === 400) return { statusCode, message: t('api.probeBadRequest') }
+  if (statusCode === 429) return { statusCode, message: t('api.probeRateLimit') }
+  if (statusCode === 408) return { statusCode, message: t('api.probeTimeout') }
+  if (statusCode === 0) return { statusCode, message: t('api.probeNetwork') }
   const clean = sanitizeErrorBody(msg.replace(/^API error \d+:\s*/i, '').replace(/\s+/g, ' ').trim(), apiKey)
-  return { statusCode, message: clean.slice(0, 60) || '调用失败' }
+  return { statusCode, message: clean.slice(0, 60) || t('api.probeCallFail') }
 }
 
 export async function probeModelApiModes(baseUrl, apiKey, model, signal, timeoutMs = 45000) {
@@ -773,7 +775,7 @@ export async function probeModelApiModes(baseUrl, apiKey, model, signal, timeout
           ok: true,
           latencyMs,
           statusCode: 200,
-          message: `可用（${(latencyMs / 1000).toFixed(1)}s）`,
+          message: t('api.probeAvailable', { sec: (latencyMs / 1000).toFixed(1) }),
         }
       }
       if (res?.text) {
@@ -781,18 +783,18 @@ export async function probeModelApiModes(baseUrl, apiKey, model, signal, timeout
           ok: false,
           latencyMs,
           statusCode: 200,
-          message: '仅返回文本，未出图',
+          message: t('api.probeTextOnly'),
         }
       }
       return {
         ok: false,
         latencyMs,
         statusCode: 200,
-        message: '未返回图片数据',
+        message: t('api.probeNoImage'),
       }
     } catch (e) {
-      if (signal?.aborted || e?.message === '已取消' || (e instanceof DOMException && e.name === 'AbortError')) {
-        throw new Error('已取消')
+      if (signal?.aborted || isCancelError(e)) {
+        throw createCancelError()
       }
       const latencyMs = Math.max(0, Date.now() - started)
       const { statusCode, message } = summarizeProbeError(e, apiKey)

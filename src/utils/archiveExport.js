@@ -1,4 +1,5 @@
 import { buildDownloadFilename, dedupeFilename } from './image.js'
+import { t } from '../i18n/index.js'
 
 const BOM = '\uFEFF'
 const FORMULA_PREFIX = /^[=+\-@\t\r]/
@@ -36,11 +37,17 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-const STATUS_MAP = {
-  processing: '请求中',
-  retrying: '重试等待',
-  success: '成功',
-  failed: '失败',
+function statusLabel(status) {
+  if (status === 'processing' || status === 'retrying' || status === 'success' || status === 'failed') {
+    return t(`log.status.${status}`)
+  }
+  return status || ''
+}
+
+function logTypeLabel(type) {
+  if (!type || type === '首次' || type === 'Initial') return t('log.typeInitial')
+  if (type === '重试' || type === 'Retry') return t('log.typeRetry')
+  return type
 }
 
 function stripLogSuffix(id) {
@@ -48,19 +55,19 @@ function stripLogSuffix(id) {
 }
 
 export function buildRecordsCsv({ logs = [], editResults = [], generateResults = [], fileMap = {} } = {}) {
-  const header = ['序号', '模式', '类型', '图片名称', '状态', 'HTTP', '重试次数', '开始时间', '完成时间', '用时', '文件大小', '提示词', '归档文件', '失败原因']
+  const header = t('export.recordsHeader')
   const rows = [header.map(escapeCsvCell).join(',')]
 
   const resultById = new Map()
   const resultByImageId = new Map()
   for (const r of editResults) {
-    const entry = { item: r, modeLabel: '图生图' }
+    const entry = { item: r, modeLabel: t('common.modeEdit') }
     resultById.set(r.id, entry)
     if (r.imageId && !resultByImageId.has(r.imageId)) resultByImageId.set(r.imageId, entry)
     if (r.task?.id && !resultByImageId.has(r.task.id)) resultByImageId.set(r.task.id, entry)
   }
   for (const r of generateResults) {
-    const entry = { item: r, modeLabel: '文生图' }
+    const entry = { item: r, modeLabel: t('common.modeGenerate') }
     resultById.set(r.id, entry)
     if (r.imageId && !resultByImageId.has(r.imageId)) resultByImageId.set(r.imageId, entry)
     if (r.task?.id && !resultByImageId.has(r.task.id)) resultByImageId.set(r.task.id, entry)
@@ -77,10 +84,10 @@ export function buildRecordsCsv({ logs = [], editResults = [], generateResults =
         || null
       const r = matched?.item
       const modeLabel = log.mode === 'generate'
-        ? '文生图'
+        ? t('common.modeGenerate')
         : (log.mode === 'edit'
-            ? '图生图'
-            : (matched?.modeLabel || (r?.task?.mode === 'generate' ? '文生图' : '图生图')))
+            ? t('common.modeEdit')
+            : (matched?.modeLabel || (r?.task?.mode === 'generate' ? t('common.modeGenerate') : t('common.modeEdit'))))
       const promptText = r?.task?.userPrompt || ''
       const archivePath = log.status === 'success'
         ? ((log.resultId && fileMap[log.resultId]) || fileMap[log.id] || (r ? fileMap[r.id] : '') || '')
@@ -88,10 +95,10 @@ export function buildRecordsCsv({ logs = [], editResults = [], generateResults =
       rows.push([
         index++,
         modeLabel,
-        log.type || '首次',
+        logTypeLabel(log.type),
         log.name || r?.name || '',
-        STATUS_MAP[log.status] || log.status || '',
-        log.statusCode === 0 ? '网络错误' : (log.statusCode ?? ''),
+        statusLabel(log.status),
+        log.statusCode === 0 ? t('log.networkError') : (log.statusCode ?? ''),
         log.retryCount ?? 0,
         formatDateTime(log.startTime),
         formatDateTime(log.endTime),
@@ -104,16 +111,16 @@ export function buildRecordsCsv({ logs = [], editResults = [], generateResults =
     }
   } else {
     const combined = [
-      ...editResults.map(item => ({ item, modeLabel: '图生图' })),
-      ...generateResults.map(item => ({ item, modeLabel: '文生图' })),
+      ...editResults.map(item => ({ item, modeLabel: t('common.modeEdit') })),
+      ...generateResults.map(item => ({ item, modeLabel: t('common.modeGenerate') })),
     ]
     for (const { item: r, modeLabel } of combined) {
       rows.push([
         index++,
         modeLabel,
-        '首次',
+        t('log.typeInitial'),
         r.name || '',
-        r.success ? '成功' : '失败',
+        r.success ? t('log.status.success') : t('log.status.failed'),
         '',
         0,
         '',
@@ -131,12 +138,12 @@ export function buildRecordsCsv({ logs = [], editResults = [], generateResults =
 }
 
 export function buildPromptHistoryCsv(history = []) {
-  const header = ['序号', '模式', '模型', '时间', '提示词']
+  const header = t('export.historyHeader')
   const rows = [header.map(escapeCsvCell).join(',')]
   history.forEach((entry, i) => {
     rows.push([
       i + 1,
-      entry.mode === 'generate' ? '文生图' : '图生图',
+      entry.mode === 'generate' ? t('common.modeGenerate') : t('common.modeEdit'),
       entry.model || '',
       formatDateTime(entry.usedAt),
       entry.text || '',
@@ -184,7 +191,7 @@ async function resolveResultZipData(result) {
 export async function exportArchiveZip({ images = [], editResults = [], generateResults = [], logs = [], promptHistory = [] } = {}) {
   const hasAny = images.length || editResults.length || generateResults.length || logs.length || promptHistory.length
   if (!hasAny) {
-    throw new Error('当前没有可导出的内容')
+    throw new Error(t('export.noContent'))
   }
 
   const JSZip = (await import('jszip')).default
@@ -241,9 +248,9 @@ export async function exportArchiveZip({ images = [], editResults = [], generate
     }
   }
 
-  zip.file('处理记录.csv', buildRecordsCsv({ logs, editResults, generateResults, fileMap }))
+  zip.file(t('export.recordsCsvName'), buildRecordsCsv({ logs, editResults, generateResults, fileMap }))
   if (promptHistory.length) {
-    zip.file('提示词历史.csv', buildPromptHistoryCsv(promptHistory))
+    zip.file(t('export.historyCsvName'), buildPromptHistoryCsv(promptHistory))
   }
 
   const bytes = await zip.generateAsync({ type: 'uint8array' })

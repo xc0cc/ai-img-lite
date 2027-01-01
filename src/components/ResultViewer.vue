@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { notify } from '../composables/useFeedback.js'
+import { t } from '../i18n/index.js'
 import { useDownload } from '../composables/useDownload.js'
 import { copyImageResultToClipboard, copyTextToClipboard } from '../utils/clipboard.js'
 import { diagnoseError, summarizeFailures } from '../utils/errorDiagnosis.js'
@@ -129,8 +130,8 @@ const downloadOptionsSummary = computed(() => {
   const sizeLabel = opts.sizeMode === 'maxEdge'
     ? `≤${opts.maxEdge}`
     : (opts.sizeMode === 'fixed' ? `${opts.fixedWidth}×${opts.fixedHeight}` : '')
-  const origLabel = opts.includeOriginalInZip ? '含原图' : ''
-  const prefixLabel = opts.namePrefix?.trim() ? '前缀' : ''
+  const origLabel = opts.includeOriginalInZip ? t('result.badgeOrig') : ''
+  const prefixLabel = opts.namePrefix?.trim() ? t('result.badgePrefix') : ''
   return [fmtLabel ? `${fmtLabel}${qLabel}` : '', sizeLabel, origLabel, prefixLabel].filter(Boolean).join('·')
 })
 
@@ -343,12 +344,11 @@ const previewSourceUrl = computed(() => {
 const hasCompareSource = computed(() => Boolean(previewSourceUrl.value))
 const previewPrompt = computed(() => String(previewItem.value?.task?.userPrompt || '').trim())
 
-const QUALITY_LABELS = {
-  low: '低画质',
-  medium: '中画质',
-  high: '高画质',
-  xhigh: '超高画质',
-  max: '最高画质',
+function qualityLabel(q) {
+  if (q === 'low' || q === 'medium' || q === 'high' || q === 'xhigh' || q === 'max') {
+    return t(`result.qualityTag.${q}`)
+  }
+  return q
 }
 
 const previewParamTags = computed(() => {
@@ -366,9 +366,9 @@ const previewParamTags = computed(() => {
     if (snap.openaiSize && snap.openaiSize !== 'auto') tags.push(snap.openaiSize)
     if (snap.openaiResolution) tags.push(snap.openaiResolution)
     if (snap.openaiQuality && snap.openaiQuality !== 'auto') {
-      tags.push(QUALITY_LABELS[snap.openaiQuality] || snap.openaiQuality)
+      tags.push(qualityLabel(snap.openaiQuality))
     }
-    if (snap.openaiBackground === 'transparent') tags.push('透明底')
+    if (snap.openaiBackground === 'transparent') tags.push(t('result.transparentTag'))
     if (snap.openaiOutputFormat && snap.openaiOutputFormat !== 'auto') {
       tags.push(String(snap.openaiOutputFormat).toUpperCase())
     }
@@ -380,9 +380,9 @@ const previewParamTags = computed(() => {
     if (opts.size && opts.size !== 'auto') tags.push(opts.size)
     if (opts.imageSize && opts.imageSize !== 'auto') tags.push(opts.imageSize)
     if (opts.quality && opts.quality !== 'auto') {
-      tags.push(QUALITY_LABELS[opts.quality] || opts.quality)
+      tags.push(qualityLabel(opts.quality))
     }
-    if (opts.background === 'transparent') tags.push('透明底')
+    if (opts.background === 'transparent') tags.push(t('result.transparentTag'))
     if (opts.outputFormat && opts.outputFormat !== 'auto') {
       tags.push(String(opts.outputFormat).toUpperCase())
     }
@@ -406,9 +406,9 @@ async function copyPreviewPrompt() {
   if (!previewPrompt.value) return
   try {
     await copyTextToClipboard(previewPrompt.value)
-    notify.success('已复制提示词')
+    notify.success(t('result.copiedPrompt'))
   } catch {
-    notify.error('复制失败，请手动复制')
+    notify.error(t('result.copyPromptFailed'))
   }
 }
 
@@ -417,9 +417,9 @@ async function handleCopyImage(item) {
   copyingImage.value = true
   try {
     await copyImageResultToClipboard(item)
-    notify.success('已复制图片到剪贴板，可直接粘贴')
+    notify.success(t('result.copiedImage'))
   } catch (e) {
-    notify.error(e?.message || '复制图片失败')
+    notify.error(e?.message || t('result.copyImageFailed'))
   } finally {
     copyingImage.value = false
   }
@@ -547,7 +547,7 @@ async function handleDownloadOne(r) {
   if (res && !res.ok) {
     downloadNotice.value = {
       type: res.openedInNewTab ? 'warning' : 'error',
-      text: res.error || '下载失败',
+      text: res.error || t('result.downloadFailed'),
     }
   }
 }
@@ -562,15 +562,15 @@ async function handleDownloadZip() {
     if (failed.length > 0) {
       downloadNotice.value = {
         type: 'warning',
-        text: `已打包 ${added} 张，${failed.length} 张远程图片拉取失败（可能受跨域或链接过期限制）`,
+        text: t('result.zipPartialFailed', { added, failed: failed.length }),
       }
     } else {
-      notify.success(`已打包下载 ${added} 张图片`)
+      notify.success(t('result.zipSuccess', { count: added }))
     }
   } catch (e) {
     downloadNotice.value = {
       type: 'error',
-      text: e?.message || '打包下载失败',
+      text: e?.message || t('result.zipFailed'),
     }
   } finally {
     zipping.value = false
@@ -729,7 +729,7 @@ onBeforeUnmount(() => {
     <div class="results-header">
       <div class="results-header-left">
         <h2>
-          处理结果
+          {{ t('result.heading') }}
           <span class="count-pill">{{ results.length ? `${successResults.length}/${results.length}` : '0' }}</span>
         </h2>
         <slot name="progress" />
@@ -742,7 +742,7 @@ onBeforeUnmount(() => {
           :disabled="processing"
           @click="emit('retry-all-failed')"
         >
-          重试失败 ({{ retryableFailedCount }})
+          {{ t('result.retryFailed', { count: retryableFailedCount }) }}
         </button>
         <button
           v-if="failedResults.length > 0"
@@ -751,7 +751,7 @@ onBeforeUnmount(() => {
           :disabled="processing"
           @click="handleClearFailed"
         >
-          清除失败 ({{ failedResults.length }})
+          {{ t('result.clearFailed', { count: failedResults.length }) }}
         </button>
         <button
           v-if="selectedSuccessResults.length > 0"
@@ -760,7 +760,7 @@ onBeforeUnmount(() => {
           :disabled="processing"
           @click="handleRemoveSelected"
         >
-          删除已选 ({{ selectedSuccessResults.length }})
+          {{ t('result.deleteSelected', { count: selectedSuccessResults.length }) }}
         </button>
         <button
           v-if="selectedSuccessResults.length > 0"
@@ -768,7 +768,7 @@ onBeforeUnmount(() => {
           class="btn btn-secondary"
           @click="clearSelection"
         >
-          取消选择
+          {{ t('result.deselect') }}
         </button>
 
         <div v-if="successResults.length > 0" ref="downloadPopoverRef" class="download-options-wrap">
@@ -777,10 +777,10 @@ onBeforeUnmount(() => {
             class="btn btn-secondary btn-download-opts"
             :class="{ active: hasCustomDownloadOptions }"
             :aria-expanded="showDownloadOptions"
-            title="配置下载格式、压缩质量与命名前缀"
+            :title="t('result.outputSettingsTitle')"
             @click="toggleDownloadOptions"
           >
-            <span>输出设置</span>
+            <span>{{ t('result.outputSettingsBtn') }}</span>
             <span v-if="downloadOptionsSummary" class="download-opts-badge">{{ downloadOptionsSummary }}</span>
           </button>
 
@@ -790,23 +790,23 @@ onBeforeUnmount(() => {
             class="download-options-popover"
             :class="{ 'is-up': downloadPopoverPlacement === 'up' }"
             role="dialog"
-            aria-label="下载输出设置"
+            :aria-label="t('result.outputSettingsAria')"
           >
             <div class="dl-opt-head">
-              <strong>下载输出设置</strong>
-              <button v-if="hasCustomDownloadOptions" type="button" class="text-link-action" @click="resetDownloadOptions">恢复默认</button>
+              <strong>{{ t('result.outputSettingsHeading') }}</strong>
+              <button v-if="hasCustomDownloadOptions" type="button" class="text-link-action" @click="resetDownloadOptions">{{ t('common.reset') }}</button>
             </div>
             <div class="dl-opt-row">
-              <label for="dl-format-select">输出格式</label>
+              <label for="dl-format-select">{{ t('result.outputFormatLabel') }}</label>
               <select id="dl-format-select" v-model="downloadOptions.format">
-                <option value="original">保持原样</option>
-                <option value="image/jpeg">转 JPG（体积小）</option>
-                <option value="image/webp">转 WebP（高压缩）</option>
-                <option value="image/png">转 PNG（无损）</option>
+                <option value="original">{{ t('result.formatOriginal') }}</option>
+                <option value="image/jpeg">{{ t('result.formatJpeg') }}</option>
+                <option value="image/webp">{{ t('result.formatWebp') }}</option>
+                <option value="image/png">{{ t('result.formatPng') }}</option>
               </select>
             </div>
             <div v-if="downloadOptions.format === 'image/jpeg' || downloadOptions.format === 'image/webp'" class="dl-opt-row">
-              <label>压缩质量<span class="dl-label-hint">（90% 视觉无损推荐）</span></label>
+              <label>{{ t('result.qualityLabel') }}<span class="dl-label-hint">{{ t('result.qualityHint') }}</span></label>
               <div class="dl-quality-chips">
                 <button
                   v-for="q in DOWNLOAD_QUALITIES"
@@ -820,23 +820,23 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="dl-opt-row">
-              <label>输出尺寸</label>
-              <div class="dl-segmented" role="group" aria-label="输出尺寸模式">
+              <label>{{ t('result.sizeLabel') }}</label>
+              <div class="dl-segmented" role="group" :aria-label="t('result.sizeModeAria')">
                 <button
                   type="button"
                   :class="{ active: downloadOptions.sizeMode === 'original' }"
                   @click="downloadOptions.sizeMode = 'original'"
-                >原始</button>
+                >{{ t('result.sizeOriginal') }}</button>
                 <button
                   type="button"
                   :class="{ active: downloadOptions.sizeMode === 'maxEdge' }"
                   @click="downloadOptions.sizeMode = 'maxEdge'"
-                >等比缩边</button>
+                >{{ t('result.sizeMaxEdge') }}</button>
                 <button
                   type="button"
                   :class="{ active: downloadOptions.sizeMode === 'fixed' }"
                   @click="downloadOptions.sizeMode = 'fixed'"
-                >固定尺寸</button>
+                >{{ t('result.sizeFixed') }}</button>
               </div>
 
               <template v-if="downloadOptions.sizeMode === 'maxEdge'">
@@ -854,30 +854,30 @@ onBeforeUnmount(() => {
                     class="dl-quality-chip"
                     :class="{ active: customMaxEdgeOpen || !isPresetMaxEdge }"
                     @click="enableCustomMaxEdge"
-                  >自定义</button>
+                  >{{ t('result.custom') }}</button>
                 </div>
                 <div v-if="customMaxEdgeOpen || !isPresetMaxEdge" class="dl-size-custom-row">
-                  <span>长边 ≤</span>
+                  <span>{{ t('result.maxEdgePrefix') }}</span>
                   <input
                     v-model.number="downloadOptions.maxEdge"
                     type="number"
                     min="64"
                     max="8192"
-                    aria-label="自定义长边像素"
+                    :aria-label="t('result.customMaxEdgeAria')"
                     @change="clampExportDim('maxEdge')"
                     @blur="clampExportDim('maxEdge')"
                   />
                   <span>px</span>
                 </div>
-                <span class="dl-opt-hint">仅大于此值时等比缩小，不变形不放大</span>
+                <span class="dl-opt-hint">{{ t('result.maxEdgeHint') }}</span>
               </template>
 
               <template v-else-if="downloadOptions.sizeMode === 'fixed'">
-                <select :value="showCustomFixedInputs ? 'custom' : activeFixedPresetKey" aria-label="固定尺寸预设" @change="onFixedPresetChange">
+                <select :value="showCustomFixedInputs ? 'custom' : activeFixedPresetKey" :aria-label="t('result.fixedPresetAria')" @change="onFixedPresetChange">
                   <option v-for="preset in DOWNLOAD_FIXED_PRESETS" :key="preset.key" :value="preset.key">
                     {{ preset.label }}
                   </option>
-                  <option value="custom">自定义宽高</option>
+                  <option value="custom">{{ t('result.customWH') }}</option>
                 </select>
                 <div v-if="showCustomFixedInputs" class="dl-size-custom-row">
                   <input
@@ -885,7 +885,7 @@ onBeforeUnmount(() => {
                     type="number"
                     min="64"
                     max="8192"
-                    aria-label="自定义宽度"
+                    :aria-label="t('result.customWidthAria')"
                     @change="clampExportDim('fixedWidth')"
                     @blur="clampExportDim('fixedWidth')"
                   />
@@ -895,43 +895,43 @@ onBeforeUnmount(() => {
                     type="number"
                     min="64"
                     max="8192"
-                    aria-label="自定义高度"
+                    :aria-label="t('result.customHeightAria')"
                     @change="clampExportDim('fixedHeight')"
                     @blur="clampExportDim('fixedHeight')"
                   />
                   <span>px</span>
                 </div>
-                <div class="dl-segmented dl-segmented-2" role="group" aria-label="防变形方式">
+                <div class="dl-segmented dl-segmented-2" role="group" :aria-label="t('result.fitModeAria')">
                   <button
                     type="button"
                     :class="{ active: downloadOptions.fitMode === 'cover' }"
                     @click="downloadOptions.fitMode = 'cover'"
-                  >居中裁切铺满</button>
+                  >{{ t('result.fitCover') }}</button>
                   <button
                     type="button"
                     :class="{ active: downloadOptions.fitMode === 'contain' }"
                     @click="downloadOptions.fitMode = 'contain'"
-                  >等比缩放留白</button>
+                  >{{ t('result.fitContain') }}</button>
                 </div>
               </template>
             </div>
 
             <div class="dl-opt-row">
-              <label for="dl-prefix-input">命名前缀（可选）</label>
+              <label for="dl-prefix-input">{{ t('result.prefixLabel') }}</label>
               <input
                 id="dl-prefix-input"
                 v-model="downloadOptions.namePrefix"
                 type="text"
-                placeholder="如 {date}_{mode}_"
+                :placeholder="t('result.prefixPlaceholder')"
                 maxlength="60"
               />
-              <span class="dl-opt-hint">支持变量：{date} {time} {mode} {index}</span>
-              <span class="dl-opt-preview">示例：{{ exportPreviewName }}</span>
+              <span class="dl-opt-hint">{{ t('result.prefixHint') }}</span>
+              <span class="dl-opt-preview">{{ t('result.prefixPreview', { name: exportPreviewName }) }}</span>
             </div>
 
             <label class="dl-checkbox-row">
               <input v-model="downloadOptions.includeOriginalInZip" type="checkbox" />
-              <span>ZIP 打包同时保留原图（分 <code>原图/</code> 与 <code>导出/</code>）</span>
+              <span v-html="t('result.includeOriginalZip')"></span>
             </label>
           </div>
         </div>
@@ -943,23 +943,23 @@ onBeforeUnmount(() => {
           :disabled="zipping"
           @click="handleDownloadZip"
         >
-          <template v-if="zipping">打包中...</template>
-          <template v-else-if="selectedSuccessResults.length > 0">打包已选 ({{ selectedSuccessResults.length }})</template>
-          <template v-else>打包下载 (ZIP)</template>
+          <template v-if="zipping">{{ t('cache.exporting') }}</template>
+          <template v-else-if="selectedSuccessResults.length > 0">{{ t('result.zipBtnSelected', { count: selectedSuccessResults.length }) }}</template>
+          <template v-else>{{ t('result.zipBtnAll') }}</template>
         </button>
-        <button type="button" class="btn btn-clear" :disabled="processing" @click="clearAll">清空结果</button>
+        <button type="button" class="btn btn-clear" :disabled="processing" @click="clearAll">{{ t('result.clearResults') }}</button>
       </div>
     </div>
 
     <div class="results-toolbar">
-      <div class="filter-pills" role="tablist" aria-label="结果筛选">
+      <div class="filter-pills" role="tablist" :aria-label="t('result.filterAria')">
         <button
           type="button"
           class="filter-pill"
           :class="{ active: filterMode === 'all' }"
           @click="filterMode = 'all'"
         >
-          全部 ({{ results.length }})
+          {{ t('result.filterAll', { count: results.length }) }}
         </button>
         <button
           type="button"
@@ -967,7 +967,7 @@ onBeforeUnmount(() => {
           :class="{ active: filterMode === 'success' }"
           @click="filterMode = 'success'"
         >
-          成功 ({{ successResults.length }})
+          {{ t('result.filterSuccess', { count: successResults.length }) }}
         </button>
         <button
           type="button"
@@ -975,7 +975,7 @@ onBeforeUnmount(() => {
           :class="{ active: filterMode === 'failed' }"
           @click="filterMode = 'failed'"
         >
-          失败 ({{ failedResults.length }})
+          {{ t('result.filterFailed', { count: failedResults.length }) }}
         </button>
       </div>
 
@@ -984,10 +984,10 @@ onBeforeUnmount(() => {
           v-if="results.length > 1"
           type="button"
           class="text-link-action"
-          :title="sortOrder === 'newest' ? '点击切换为最早在前' : '点击切换为最新在前'"
+          :title="sortOrder === 'newest' ? t('result.sortNewestTitle') : t('result.sortOldestTitle')"
           @click="toggleSortOrder"
         >
-          {{ sortOrder === 'newest' ? '最新在前 ↓' : '最早在前 ↑' }}
+          {{ sortOrder === 'newest' ? t('result.sortNewest') : t('result.sortOldest') }}
         </button>
         <button
           v-if="visibleSuccessResults.length > 0"
@@ -995,14 +995,14 @@ onBeforeUnmount(() => {
           class="text-link-action"
           @click="toggleSelectAllVisible"
         >
-          {{ allVisibleSelected ? '取消全选' : `全选当前 (${visibleSuccessResults.length})` }}
+          {{ allVisibleSelected ? t('result.deselectAll') : t('result.selectAllVisible', { count: visibleSuccessResults.length }) }}
         </button>
       </div>
     </div>
 
     <div v-if="failureSummary.totalFailed > 0" class="failure-diagnosis-bar" role="status">
       <div class="failure-diag-tags">
-        <span class="failure-diag-title">失败诊断</span>
+        <span class="failure-diag-title">{{ t('result.failureDiagTitle') }}</span>
         <span
           v-for="item in failureSummary.items"
           :key="item.key"
@@ -1024,12 +1024,12 @@ onBeforeUnmount(() => {
           <path d="m21 15-5-5L5 21" />
         </svg>
       </div>
-      <p>{{ mode === 'generate' ? '填写提示词并点击右上角「开始生成」后，结果会显示在这里' : '上传图片并点击右上角「开始处理」后，结果会显示在这里' }}</p>
+      <p>{{ mode === 'generate' ? t('result.emptyGenerate') : t('result.emptyEdit') }}</p>
     </div>
 
     <div v-if="results.length && downloadNotice.text" class="download-notice" :class="downloadNotice.type" role="status">
       <span>{{ downloadNotice.text }}</span>
-      <button type="button" class="download-notice-close" aria-label="关闭提示" @click="clearNotice">×</button>
+      <button type="button" class="download-notice-close" :aria-label="t('result.closeNoticeAria')" @click="clearNotice">×</button>
     </div>
 
     <div v-if="results.length" :key="`strip-${mode}`" class="gallery-strip mode-soft-fade">
@@ -1037,7 +1037,7 @@ onBeforeUnmount(() => {
         v-if="mode === 'edit' && canScrollLeft"
         type="button"
         class="gallery-arrow gallery-arrow-left"
-        aria-label="向左滚动"
+        :aria-label="t('gallery.scrollLeftAria')"
         @click="scrollByStep(-1)"
       >‹</button>
       <div
@@ -1065,8 +1065,8 @@ onBeforeUnmount(() => {
               type="button"
               class="result-remove-btn"
               :disabled="processing"
-              :aria-label="`移除 ${r.name}`"
-              title="从结果中移除"
+              :aria-label="t('result.removeResultAria', { name: r.name })"
+              :title="t('result.removeResultTitle')"
               @click.stop="handleRemoveItem(r)"
             >×</button>
             <div v-if="resultDimText(r) || resultSizeText(r)" class="result-meta-bar">
@@ -1076,7 +1076,7 @@ onBeforeUnmount(() => {
             <label
               class="select-check"
               :class="{ checked: selectedIds.has(r.id) }"
-              :aria-label="`选择 ${r.name}`"
+              :aria-label="t('result.selectResultAria', { name: r.name })"
               @click.stop
             >
               <input
@@ -1090,21 +1090,21 @@ onBeforeUnmount(() => {
           <div class="gallery-info result-footer">
             <span class="gallery-name" :title="r.name">{{ r.name }}</span>
             <div class="result-card-actions">
-              <button type="button" class="btn btn-small" @click="handleDownloadOne(r)">下载</button>
-              <button type="button" class="btn btn-small btn-secondary-soft" title="送回待处理区继续编辑" @click="emit('use-as-input', r)">继续改</button>
-              <button type="button" class="btn btn-small btn-retry" :disabled="processing" @click="emit('retry', r)">重试</button>
+              <button type="button" class="btn btn-small" @click="handleDownloadOne(r)">{{ t('common.download') }}</button>
+              <button type="button" class="btn btn-small btn-secondary-soft" :title="t('result.useAsInputTitle')" @click="emit('use-as-input', r)">{{ t('result.useAsInputShort') }}</button>
+              <button type="button" class="btn btn-small btn-retry" :disabled="processing" @click="emit('retry', r)">{{ t('common.retry') }}</button>
             </div>
           </div>
         </template>
         <template v-else-if="r.retrying">
           <div class="retrying-placeholder">
             <span class="retrying-icon">…</span>
-            <p class="retrying-msg">{{ r.error || '请求中...' }}</p>
+            <p class="retrying-msg">{{ r.error || t('common.requesting') }}</p>
           </div>
           <div class="gallery-info result-footer">
             <span class="gallery-name" :title="r.name">{{ r.name }}</span>
             <div class="result-card-actions">
-              <button type="button" class="btn btn-small btn-retry" disabled>重试中...</button>
+              <button type="button" class="btn btn-small btn-retry" disabled>{{ t('common.retrying') }}</button>
             </div>
           </div>
         </template>
@@ -1118,20 +1118,20 @@ onBeforeUnmount(() => {
           <div class="gallery-info result-footer">
             <span class="gallery-name" :title="r.name">{{ r.name }}</span>
             <div class="result-card-actions">
-              <button type="button" class="btn btn-small btn-retry" :disabled="processing" @click="emit('retry', r)">重试</button>
-              <button type="button" class="btn btn-small btn-danger-soft" :disabled="processing" @click="handleRemoveItem(r)">移除</button>
+              <button type="button" class="btn btn-small btn-retry" :disabled="processing" @click="emit('retry', r)">{{ t('common.retry') }}</button>
+              <button type="button" class="btn btn-small btn-danger-soft" :disabled="processing" @click="handleRemoveItem(r)">{{ t('common.remove') }}</button>
             </div>
           </div>
         </template>
       </div>
       </div>
-      <p v-else class="filter-empty">当前筛选条件下没有图片</p>
+      <p v-else class="filter-empty">{{ t('result.filterEmpty') }}</p>
       </div>
       <button
         v-if="mode === 'edit' && canScrollRight"
         type="button"
         class="gallery-arrow gallery-arrow-right"
-        aria-label="向右滚动"
+        :aria-label="t('gallery.scrollRightAria')"
         @click="scrollByStep(1)"
       >›</button>
     </div>
@@ -1151,10 +1151,10 @@ onBeforeUnmount(() => {
               type="button"
               class="btn btn-small"
               :class="previewIsSelected ? 'btn-active-pill' : 'btn-secondary-soft'"
-              title="勾选或取消勾选用于打包（快捷键 S）"
+              :title="t('result.selectHotkeyTitle')"
               @click="toggleSelect(previewItem.id)"
             >
-              {{ previewIsSelected ? '✓ 已选' : '勾选 (S)' }}
+              {{ previewIsSelected ? t('result.selectedCheck') : t('result.selectCheck') }}
             </button>
           </div>
           <div v-if="hasCompareSource" class="lightbox-compare-controls">
@@ -1164,7 +1164,7 @@ onBeforeUnmount(() => {
               :class="{ 'btn-active-pill': compareMode === 'slider' }"
               @click="compareMode = compareMode === 'slider' ? 'single' : 'slider'"
             >
-              {{ compareMode === 'slider' ? '退出拉帘' : '拉帘对比' }}
+              {{ compareMode === 'slider' ? t('result.exitSlider') : t('result.enterSlider') }}
             </button>
             <button
               type="button"
@@ -1172,19 +1172,19 @@ onBeforeUnmount(() => {
               :class="{ 'btn-active-pill': compareMode === 'side-by-side' }"
               @click="compareMode = compareMode === 'side-by-side' ? 'single' : 'side-by-side'"
             >
-              {{ compareMode === 'side-by-side' ? '退出对比' : '并排对比' }}
+              {{ compareMode === 'side-by-side' ? t('result.exitSideBySide') : t('result.enterSideBySide') }}
             </button>
             <button
               v-if="compareMode === 'single'"
               type="button"
               class="btn btn-small btn-secondary-soft"
-              title="按住或按住空格键查看原图"
+              :title="t('result.holdOriginalTitle')"
               @pointerdown="holdingOriginal = true"
               @pointerup="holdingOriginal = false"
               @pointerleave="holdingOriginal = false"
               @pointercancel="holdingOriginal = false"
             >
-              {{ holdingOriginal ? '正在看原图' : '按住看原图' }}
+              {{ holdingOriginal ? t('result.holdingOriginal') : t('result.holdOriginal') }}
             </button>
           </div>
         </div>
@@ -1203,7 +1203,7 @@ onBeforeUnmount(() => {
             v-if="navigableResults.length > 1"
             type="button"
             class="lightbox-nav lightbox-prev"
-            aria-label="上一张"
+            :aria-label="t('gallery.prevAria')"
             @click="stepPreview(-1)"
           >
             ‹
@@ -1212,11 +1212,11 @@ onBeforeUnmount(() => {
           <template v-if="compareMode === 'side-by-side' && hasCompareSource">
             <div class="compare-grid">
               <figure class="compare-pane">
-                <span class="compare-tag">原图</span>
-                <img :src="previewSourceUrl" :alt="`${previewItem.name} 原图`" />
+                <span class="compare-tag">{{ t('result.tagOriginal') }}</span>
+                <img :src="previewSourceUrl" :alt="t('result.originalAlt', { name: previewItem.name })" />
               </figure>
               <figure class="compare-pane">
-                <span class="compare-tag compare-tag-result">成图</span>
+                <span class="compare-tag compare-tag-result">{{ t('result.tagResult') }}</span>
                 <img :src="dataUrl(previewItem)" :alt="previewItem.name" />
               </figure>
             </div>
@@ -1226,7 +1226,7 @@ onBeforeUnmount(() => {
               ref="sliderStageRef"
               class="compare-slider-stage"
               role="slider"
-              aria-label="拖动对比原图与成图"
+              :aria-label="t('result.sliderAria')"
               aria-valuemin="0"
               aria-valuemax="100"
               :aria-valuenow="Math.round(sliderPos)"
@@ -1238,10 +1238,10 @@ onBeforeUnmount(() => {
             >
               <img class="slider-img-result" :src="dataUrl(previewItem)" :alt="previewItem.name" draggable="false" />
               <div class="slider-source-layer" :style="{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }">
-                <img class="slider-img-source" :src="previewSourceUrl" :alt="`${previewItem.name} 原图`" draggable="false" />
+                <img class="slider-img-source" :src="previewSourceUrl" :alt="t('result.originalAlt', { name: previewItem.name })" draggable="false" />
               </div>
-              <span class="compare-tag">原图</span>
-              <span class="compare-tag compare-tag-result compare-tag-right">成图</span>
+              <span class="compare-tag">{{ t('result.tagOriginal') }}</span>
+              <span class="compare-tag compare-tag-result compare-tag-right">{{ t('result.tagResult') }}</span>
               <div class="slider-divider" :style="{ left: `${sliderPos}%` }" aria-hidden="true">
                 <span class="slider-handle">⇄</span>
               </div>
@@ -1256,7 +1256,7 @@ onBeforeUnmount(() => {
               @pointerup="zoom.onPointerUp"
               @pointercancel="zoom.onPointerUp"
             >
-              <span v-if="hasCompareSource && holdingOriginal" class="compare-tag">原图</span>
+              <span v-if="hasCompareSource && holdingOriginal" class="compare-tag">{{ t('result.tagOriginal') }}</span>
               <img
                 ref="singleImgRef"
                 class="lightbox-zoom-img"
@@ -1270,7 +1270,7 @@ onBeforeUnmount(() => {
               v-if="zoom.isZoomed.value"
               type="button"
               class="lightbox-zoom-pill"
-              title="点击还原为适应窗口"
+              :title="t('gallery.zoomResetTitle')"
               @click.stop="zoom.reset(true)"
             >
               {{ zoom.zoomPercent.value }}%
@@ -1281,7 +1281,7 @@ onBeforeUnmount(() => {
             v-if="navigableResults.length > 1"
             type="button"
             class="lightbox-nav lightbox-next"
-            aria-label="下一张"
+            :aria-label="t('gallery.nextAria')"
             @click="stepPreview(1)"
           >
             ›
@@ -1289,24 +1289,24 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="previewParamTags.length" class="lightbox-params-bar">
-          <span class="lightbox-prompt-label">生成参数</span>
+          <span class="lightbox-prompt-label">{{ t('result.genParamsLabel') }}</span>
           <div class="lightbox-param-tags">
             <span v-for="(tag, idx) in previewParamTags" :key="`${idx}-${tag}`" class="lightbox-param-pill">{{ tag }}</span>
           </div>
         </div>
 
         <div v-if="previewPrompt" class="lightbox-prompt-bar">
-          <span class="lightbox-prompt-label">提示词</span>
+          <span class="lightbox-prompt-label">{{ t('result.promptLabel') }}</span>
           <span class="lightbox-prompt-text" :title="previewPrompt">{{ previewPrompt }}</span>
-          <button type="button" class="btn btn-small btn-secondary-soft lightbox-copy-btn" @click="copyPreviewPrompt">复制提示词</button>
+          <button type="button" class="btn btn-small btn-secondary-soft lightbox-copy-btn" @click="copyPreviewPrompt">{{ t('result.copyPrompt') }}</button>
         </div>
 
         <div class="lightbox-footer">
           <span class="lightbox-hint">
-            <template v-if="compareMode === 'single'">双击/滚轮缩放 · </template>
-            <template v-if="navigableResults.length > 1">← / → 切换 · </template>
-            <template v-if="hasCompareSource">空格看原图 · B 切对比 · </template>
-            S 勾选 · C 复制 · D 下载
+            <template v-if="compareMode === 'single'">{{ t('gallery.hintZoom') }}</template>
+            <template v-if="navigableResults.length > 1">{{ t('gallery.hintSwitch') }}</template>
+            <template v-if="hasCompareSource">{{ t('result.hintCompareKey') }}</template>
+            {{ t('result.hintActions') }}
           </span>
           <div class="lightbox-actions">
             <button
@@ -1314,22 +1314,22 @@ onBeforeUnmount(() => {
               class="btn btn-danger-soft"
               :disabled="processing || previewItem.retrying"
               @click="handleRemoveFromLightbox(previewItem)"
-            >移除</button>
+            >{{ t('common.remove') }}</button>
             <span class="lightbox-action-divider" aria-hidden="true"></span>
             <button type="button" class="btn btn-secondary" :disabled="copyingImage" @click="handleCopyImage(previewItem)">
-              {{ copyingImage ? '复制中...' : '复制图片' }}
+              {{ copyingImage ? t('result.copyingImage') : t('result.copyImage') }}
             </button>
             <button
               v-if="canReusePreviewParams"
               type="button"
               class="btn btn-secondary"
               :disabled="processing"
-              title="将这张图的提示词、模型与参数填回工作台"
+              :title="t('result.reuseParamsTitle')"
               @click="handleReuseParamsFromLightbox(previewItem)"
-            >复用参数</button>
-            <button type="button" class="btn btn-secondary" @click="handleUseAsInputFromLightbox(previewItem)">送回继续编辑</button>
-            <button type="button" class="btn btn-primary" @click="handleDownloadOne(previewItem)">下载图片</button>
-            <button type="button" class="btn btn-secondary" @click="closePreview">关闭</button>
+            >{{ t('result.reuseParams') }}</button>
+            <button type="button" class="btn btn-secondary" @click="handleUseAsInputFromLightbox(previewItem)">{{ t('result.sendBackEdit') }}</button>
+            <button type="button" class="btn btn-primary" @click="handleDownloadOne(previewItem)">{{ t('result.downloadImage') }}</button>
+            <button type="button" class="btn btn-secondary" @click="closePreview">{{ t('common.close') }}</button>
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { confirmDialog, notify, promptDialog } from '../composables/useFeedback.js'
 import { copyTextToClipboard } from '../utils/clipboard.js'
 import { formatPromptPresets, parsePromptTemplates } from '../utils/promptPresets.js'
+import { displayPresetName, t } from '../i18n/index.js'
 
 const STORAGE_KEY = 'image-processor-prompt-presets'
 
@@ -94,9 +95,9 @@ function toggleLock() {
   p.locked = !p.locked
   flushPersist()
   if (p.locked) {
-    notify.info(`已锁定预设「${p.name}」，防止误改覆盖`)
+    notify.info(t('prompt.lockedMsg', { name: displayPresetName(p.name, p.mode) }))
   } else {
-    notify.info(`已解锁预设「${p.name}」，现在可编辑`)
+    notify.info(t('prompt.unlockedMsg', { name: displayPresetName(p.name, p.mode) }))
   }
 }
 
@@ -283,14 +284,14 @@ watch(prompts, () => {
 
 async function saveNew() {
   const name = await promptDialog({
-    title: '另存为新预设',
-    placeholder: '输入预设名称...',
-    confirmText: '保存',
+    title: t('prompt.saveAsTitle'),
+    placeholder: t('prompt.nameInputPlaceholder'),
+    confirmText: t('common.save'),
   })
   if (!name || !name.trim()) return
   const trimmed = name.trim()
   if (presets.value.find(p => p.name === trimmed && p.mode === props.mode)) {
-    notify.warning('该名称已存在')
+    notify.warning(t('prompt.nameExists'))
     return
   }
   presets.value.push({
@@ -304,7 +305,7 @@ async function saveNew() {
   drafts.value[props.mode].presetName = trimmed
   flushPersist()
   emit('draft-change')
-  notify.success(`已保存预设「${trimmed}」`)
+  notify.success(t('prompt.savedMsg', { name: trimmed }))
 }
 
 // --- 提示词预设管理弹窗（与 API 服务与模型管理同款左右分栏） ---
@@ -383,11 +384,11 @@ function openAddPreset() {
 function confirmAddPreset() {
   const trimmed = newPresetDraft.value.name.trim()
   if (!trimmed) {
-    notify.warning('请输入预设名称')
+    notify.warning(t('prompt.enterNameWarning'))
     return
   }
   if (presets.value.some(p => p.name === trimmed && p.mode === catalogMode.value)) {
-    notify.warning('该名称已存在')
+    notify.warning(t('prompt.nameExists'))
     return
   }
   presets.value.push({
@@ -405,7 +406,7 @@ function confirmAddPreset() {
   }
   rightPanelView.value = 'detail'
   flushPersist()
-  notify.success(`已新建预设「${trimmed}」`)
+  notify.success(t('prompt.createdMsg', { name: trimmed }))
 }
 
 function saveCatalogRename() {
@@ -413,13 +414,13 @@ function saveCatalogRename() {
   if (!current || isEditingDefault.value || isEditingLocked.value) return
   const trimmed = draftName.value.trim()
   if (!trimmed) {
-    notify.warning('预设名称不能为空')
+    notify.warning(t('prompt.nameEmptyWarning'))
     draftName.value = current.name
     return
   }
   if (trimmed === current.name) return
   if (presets.value.some(p => p.name === trimmed && p.mode === catalogMode.value)) {
-    notify.warning('该名称已存在')
+    notify.warning(t('prompt.nameExists'))
     draftName.value = current.name
     return
   }
@@ -428,7 +429,7 @@ function saveCatalogRename() {
   editingPresetName.value = trimmed
   if (wasActive) activeName.value = trimmed
   flushPersist()
-  notify.success(`已重命名为「${trimmed}」`)
+  notify.success(t('prompt.renamedMsg', { name: trimmed }))
 }
 
 function onCatalogPromptInput() {
@@ -447,7 +448,8 @@ function toggleCatalogLock() {
   if (!current || isEditingDefault.value) return
   current.locked = !current.locked
   flushPersist()
-  notify.info(current.locked ? `已锁定预设「${current.name}」，防止误改覆盖` : `已解锁预设「${current.name}」，现在可编辑`)
+  const displayName = displayPresetName(current.name, current.mode)
+  notify.info(current.locked ? t('prompt.lockedMsg', { name: displayName }) : t('prompt.unlockedMsg', { name: displayName }))
 }
 
 function applyEditingAsActive() {
@@ -455,16 +457,16 @@ function applyEditingAsActive() {
   if (!current || catalogMode.value !== props.mode) return
   activeName.value = current.name
   switchPreset()
-  notify.success(`已切换为「${current.name}」`)
+  notify.success(t('prompt.switchedMsg', { name: displayPresetName(current.name, current.mode) }))
 }
 
 async function resetCatalogPreset() {
   const current = editingPreset.value
   if (!current || isEditingLocked.value) return
   const ok = await confirmDialog({
-    title: '恢复默认提示词',
-    message: `确定将「${current.name}」恢复为默认提示词？`,
-    confirmText: '恢复默认',
+    title: t('prompt.restoreTitle'),
+    message: t('prompt.restoreMsg', { name: displayPresetName(current.name, current.mode) }),
+    confirmText: t('prompt.restoreDefault'),
   })
   if (!ok) return
   current.systemPrompt = defaultPresets[catalogMode.value].systemPrompt
@@ -475,20 +477,20 @@ async function resetCatalogPreset() {
     suppressSync = false
   }
   flushPersist()
-  notify.info('已恢复默认提示词')
+  notify.info(t('prompt.restoredMsg'))
 }
 
 async function deleteCatalogPreset() {
   const current = editingPreset.value
   if (!current || isEditingDefault.value || isEditingLocked.value) return
   if (catalogPresets.value.length <= 1) {
-    notify.warning('至少保留一个预设')
+    notify.warning(t('prompt.keepOneWarning'))
     return
   }
   const ok = await confirmDialog({
-    title: '删除预设',
-    message: `确定删除预设「${current.name}」？此操作不可撤销。`,
-    confirmText: '删除',
+    title: t('prompt.deleteTitle'),
+    message: t('prompt.deleteMsg', { name: displayPresetName(current.name, current.mode) }),
+    confirmText: t('common.delete'),
     danger: true,
   })
   if (!ok) return
@@ -503,7 +505,7 @@ async function deleteCatalogPreset() {
     emit('draft-change')
   }
   flushPersist()
-  notify.info(`已删除预设「${deletedName}」`)
+  notify.info(t('prompt.deletedMsg', { name: deletedName }))
 }
 
 function openExportView() {
@@ -519,17 +521,17 @@ function openImportView() {
 async function copyExport() {
   try {
     await copyTextToClipboard(exportText.value)
-    notify.success('已复制模板内容')
+    notify.success(t('prompt.copiedTemplate'))
   } catch {
-    notify.error('复制失败，请手动复制')
+    notify.error(t('prompt.copyTemplateFailed'))
   }
 }
 
 function doImport() {
   const raw = importText.value.trim()
-  if (!raw) { notify.warning('请粘贴提示词模板内容'); return }
+  if (!raw) { notify.warning(t('prompt.pasteTemplateWarning')); return }
   const imported = parsePromptTemplates(raw)
-  if (!imported.length) { notify.error('未识别到有效模板，请检查格式'); return }
+  if (!imported.length) { notify.error(t('prompt.noValidTemplate')); return }
 
   let added = 0; let skipped = 0; let lastAddedName = ''
   for (const p of imported) {
@@ -549,9 +551,9 @@ function doImport() {
     rightPanelView.value = 'detail'
   }
   if (added) {
-    notify.success(`导入 ${added} 个预设${skipped ? `，跳过 ${skipped} 个重名` : ''}`)
+    notify.success(skipped ? t('prompt.importedMsgWithSkip', { added, skipped }) : t('prompt.importedMsg', { added }))
   } else {
-    notify.warning('全部重名，未导入新预设')
+    notify.warning(t('prompt.allDuplicatesWarning'))
   }
 }
 
@@ -574,29 +576,29 @@ function applyHistoryItem(entry) {
     const fallback = availablePresets.value.find(p => p.name === defaultName && !p.locked)
       || availablePresets.value.find(p => !p.locked)
     if (!fallback) {
-      notify.warning('当前所有预设均已锁定，请先解锁或另存一个预设后再回填历史')
+      notify.warning(t('prompt.allLockedHistoryWarning'))
       return
     }
     activeName.value = fallback.name
-    switchedName = fallback.name
+    switchedName = displayPresetName(fallback.name, fallback.mode)
     switchPreset()
   }
   prompts.value.userPrompt = entry.text
   showHistory.value = false
-  notify.success(switchedName ? `当前预设已锁定，已切换至「${switchedName}」并回填历史提示词` : '已回填历史提示词')
+  notify.success(switchedName ? t('prompt.appliedHistorySwitched', { name: switchedName }) : t('prompt.appliedHistory'))
 }
 
 async function clearModeHistory() {
   if (!modeHistory.value.length) return
   const ok = await confirmDialog({
-    title: '清空提示词历史',
-    message: '确定清空当前模式下的提示词使用历史？',
-    confirmText: '清空',
+    title: t('prompt.clearHistoryTitle'),
+    message: t('prompt.clearHistoryMsg'),
+    confirmText: t('common.clear'),
     danger: true,
   })
   if (!ok) return
   emit('clear-history', props.mode)
-  notify.info('已清空提示词历史')
+  notify.info(t('prompt.clearedHistory'))
 }
 
 function onKeydown(e) {
@@ -628,7 +630,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="panel prompt-panel">
     <div class="panel-heading-row">
-      <h2>提示词设置</h2>
+      <h2>{{ t('prompt.heading') }}</h2>
       <div class="panel-heading-actions">
         <button
           v-if="!isDefaultActive"
@@ -636,7 +638,7 @@ onBeforeUnmount(() => {
           class="btn-lock"
           :class="{ locked: isLocked }"
           :aria-pressed="isLocked"
-          :title="isLocked ? '点击解锁以允许编辑' : '锁定后防止误改覆盖或删除'"
+          :title="isLocked ? t('prompt.lockTitleLocked') : t('prompt.lockTitleUnlocked')"
           @click="toggleLock"
         >
           <svg v-if="isLocked" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -647,54 +649,54 @@ onBeforeUnmount(() => {
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0 1 9.9-1" />
           </svg>
-          <span>{{ isLocked ? '已锁定' : '锁定' }}</span>
+          <span>{{ isLocked ? t('prompt.locked') : t('prompt.lock') }}</span>
         </button>
-        <button class="text-action" type="button" @click="openCatalog">管理</button>
+        <button class="text-action" type="button" @click="openCatalog">{{ t('common.manage') }}</button>
         <button
           type="button"
           class="btn-history"
-          title="查看提示词使用历史"
+          :title="t('prompt.historyTitle')"
           @click="showHistory = true"
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <polyline points="12 7 12 12 15.5 14" />
           </svg>
-          <span>历史</span>
+          <span>{{ t('prompt.historyBtn') }}</span>
           <span v-if="modeHistory.length" class="history-count">{{ modeHistory.length }}</span>
         </button>
       </div>
     </div>
 
     <div class="preset-bar">
-      <select v-model="activeName" @change="switchPreset" aria-label="选择提示词预设">
-        <option v-for="p in availablePresets" :key="p.name" :value="p.name">{{ p.locked ? `🔒 ${p.name}` : p.name }}</option>
+      <select v-model="activeName" @change="switchPreset" :aria-label="t('prompt.selectAria')">
+        <option v-for="p in availablePresets" :key="p.name" :value="p.name">{{ p.locked ? `🔒 ${displayPresetName(p.name, p.mode)}` : displayPresetName(p.name, p.mode) }}</option>
       </select>
-      <button class="btn btn-small preset-save" type="button" @click="saveNew">另存为</button>
+      <button class="btn btn-small preset-save" type="button" @click="saveNew">{{ t('prompt.saveAs') }}</button>
     </div>
 
     <div class="form-group form-group-user">
-      <label>提示词</label>
+      <label>{{ t('prompt.label') }}</label>
       <textarea
         v-model="prompts.userPrompt"
         rows="4"
         :readonly="isLocked"
         :class="{ 'is-locked': isLocked }"
-        :placeholder="mode === 'generate' ? '描述主体、环境、构图、光线、色彩与风格...' : '输入你希望对图片做什么处理...'"
+        :placeholder="mode === 'generate' ? t('prompt.placeholderGenerate') : t('prompt.placeholderEdit')"
       ></textarea>
     </div>
 
     <!-- History Modal -->
     <div v-if="showHistory" class="modal-overlay" @click.self="showHistory = false">
-      <div class="modal history-modal" role="dialog" aria-modal="true" aria-label="提示词使用历史">
+      <div class="modal history-modal" role="dialog" aria-modal="true" :aria-label="t('prompt.historyModalTitle')">
         <div class="history-modal-head">
-          <h3>提示词使用历史</h3>
+          <h3>{{ t('prompt.historyModalTitle') }}</h3>
           <button
             v-if="modeHistory.length"
             type="button"
             class="btn btn-clear history-clear-btn"
             @click="clearModeHistory"
-          >清空历史</button>
+          >{{ t('prompt.clearHistory') }}</button>
         </div>
         <div v-if="modeHistory.length" class="history-list">
           <div v-for="entry in modeHistory" :key="entry.id" class="history-item">
@@ -705,12 +707,12 @@ onBeforeUnmount(() => {
               </div>
               <p class="history-item-text">{{ entry.text }}</p>
             </div>
-            <button type="button" class="btn btn-small" @click="applyHistoryItem(entry)">使用</button>
+            <button type="button" class="btn btn-small" @click="applyHistoryItem(entry)">{{ t('common.apply') }}</button>
           </div>
         </div>
-        <p v-else class="history-empty">暂无历史记录，开始处理或生成后会自动记录最近 30 条。</p>
+        <p v-else class="history-empty">{{ t('prompt.historyEmpty') }}</p>
         <div class="modal-actions">
-          <button class="btn btn-secondary" @click="showHistory = false">关闭</button>
+          <button class="btn btn-secondary" @click="showHistory = false">{{ t('common.close') }}</button>
         </div>
       </div>
     </div>
@@ -718,13 +720,13 @@ onBeforeUnmount(() => {
     <!-- 提示词预设管理弹窗 -->
     <Teleport to="body">
       <div v-if="showCatalogModal" class="catalog-overlay" @click.self="closeCatalog">
-        <div class="catalog-modal" role="dialog" aria-modal="true" aria-label="提示词预设管理">
+        <div class="catalog-modal" role="dialog" aria-modal="true" :aria-label="t('prompt.catalogTitle')">
           <header class="catalog-header">
             <div>
               <p class="catalog-eyebrow">Prompt Preset Library</p>
-              <h3>提示词预设管理</h3>
+              <h3>{{ t('prompt.catalogTitle') }}</h3>
             </div>
-            <button class="modal-close" type="button" aria-label="关闭提示词预设管理" @click="closeCatalog">
+            <button class="modal-close" type="button" :aria-label="t('prompt.catalogCloseAria')" @click="closeCatalog">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
@@ -735,7 +737,7 @@ onBeforeUnmount(() => {
           <div class="catalog-body">
             <!-- 左栏：模式切换 + 预设列表 -->
             <aside class="preset-sidebar">
-              <div class="catalog-mode-tabs" role="tablist" aria-label="预设模式">
+              <div class="catalog-mode-tabs" role="tablist" :aria-label="t('prompt.modeTabsAria')">
                 <button
                   type="button"
                   role="tab"
@@ -744,7 +746,7 @@ onBeforeUnmount(() => {
                   :class="{ active: catalogMode === 'edit' }"
                   @click="switchCatalogMode('edit')"
                 >
-                  图生图 <span class="tab-count">{{ editPresetCount }}</span>
+                  {{ t('common.modeEdit') }} <span class="tab-count">{{ editPresetCount }}</span>
                 </button>
                 <button
                   type="button"
@@ -754,7 +756,7 @@ onBeforeUnmount(() => {
                   :class="{ active: catalogMode === 'generate' }"
                   @click="switchCatalogMode('generate')"
                 >
-                  文生图 <span class="tab-count">{{ generatePresetCount }}</span>
+                  {{ t('common.modeGenerate') }} <span class="tab-count">{{ generatePresetCount }}</span>
                 </button>
               </div>
 
@@ -768,16 +770,16 @@ onBeforeUnmount(() => {
                   @click="selectCatalogPreset(item.name)"
                 >
                   <span class="preset-nav-top">
-                    <span class="preset-nav-name">{{ item.locked ? `🔒 ${item.name}` : item.name }}</span>
-                    <span v-if="item.mode === mode && item.name === activeName" class="nav-active-badge">使用中</span>
-                    <span v-else-if="isPresetDefault(item)" class="nav-default-badge">默认</span>
+                    <span class="preset-nav-name">{{ item.locked ? `🔒 ${displayPresetName(item.name, item.mode)}` : displayPresetName(item.name, item.mode) }}</span>
+                    <span v-if="item.mode === mode && item.name === activeName" class="nav-active-badge">{{ t('common.inUse') }}</span>
+                    <span v-else-if="isPresetDefault(item)" class="nav-default-badge">{{ t('common.default') }}</span>
                   </span>
-                  <span class="preset-nav-preview">{{ (item.userPrompt || '').trim() || '（空提示词）' }}</span>
+                  <span class="preset-nav-preview">{{ (item.userPrompt || '').trim() || t('prompt.emptyPreview') }}</span>
                 </button>
               </div>
 
               <button type="button" class="btn btn-secondary add-preset-trigger" @click="openAddPreset">
-                + 新建预设
+                {{ t('prompt.newPresetBtn') }}
               </button>
               <div class="io-action-row">
                 <button
@@ -786,7 +788,7 @@ onBeforeUnmount(() => {
                   :class="{ active: rightPanelView === 'export' }"
                   @click="openExportView"
                 >
-                  导出模板
+                  {{ t('prompt.exportTemplateBtn') }}
                 </button>
                 <button
                   type="button"
@@ -794,44 +796,44 @@ onBeforeUnmount(() => {
                   :class="{ active: rightPanelView === 'import' }"
                   @click="openImportView"
                 >
-                  导入模板
+                  {{ t('prompt.importTemplateBtn') }}
                 </button>
               </div>
             </aside>
 
             <!-- 右栏：新建预设 -->
             <section v-if="rightPanelView === 'add'" class="preset-detail detail-card-box">
-              <h4>新建{{ catalogMode === 'generate' ? '文生图' : '图生图' }}预设</h4>
+              <h4>{{ t('prompt.newPresetHeading', { mode: catalogMode === 'generate' ? t('common.modeGenerate') : t('common.modeEdit') }) }}</h4>
               <div class="form-group">
-                <label>预设名称</label>
-                <input v-model="newPresetDraft.name" placeholder="例如：人像精修 / 电影感风景" />
+                <label>{{ t('prompt.presetNameLabel') }}</label>
+                <input v-model="newPresetDraft.name" :placeholder="t('prompt.presetNamePlaceholder')" />
               </div>
               <div class="form-group detail-prompt-group">
-                <label>提示词内容</label>
+                <label>{{ t('prompt.presetContentLabel') }}</label>
                 <textarea
                   v-model="newPresetDraft.userPrompt"
                   class="detail-textarea"
                   rows="10"
-                  :placeholder="catalogMode === 'generate' ? '描述主体、环境、构图、光线、色彩与风格...' : '输入你希望对图片做什么处理...'"
+                  :placeholder="catalogMode === 'generate' ? t('prompt.placeholderGenerate') : t('prompt.placeholderEdit')"
                 ></textarea>
               </div>
               <div class="detail-form-actions">
-                <button class="btn btn-primary" type="button" @click="confirmAddPreset">确认新建</button>
-                <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">取消</button>
+                <button class="btn btn-primary" type="button" @click="confirmAddPreset">{{ t('prompt.confirmNewPreset') }}</button>
+                <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">{{ t('common.cancel') }}</button>
               </div>
             </section>
 
             <!-- 右栏：纯文本导出模板 -->
             <section v-else-if="rightPanelView === 'export'" class="preset-detail">
               <div class="detail-header">
-                <h4>导出{{ catalogMode === 'generate' ? '文生图' : '图生图' }}纯文本模板</h4>
+                <h4>{{ t('prompt.exportHeading', { mode: catalogMode === 'generate' ? t('common.modeGenerate') : t('common.modeEdit') }) }}</h4>
               </div>
               <div class="detail-card">
-                <p class="card-section-sub">纯文本格式，方便复制分享或存笔记。整机迁移请使用顶部「数据」入口。</p>
+                <p class="card-section-sub">{{ t('prompt.exportSub') }}</p>
                 <textarea class="io-textarea" readonly rows="12" :value="exportText"></textarea>
                 <div class="detail-form-actions">
-                  <button class="btn btn-primary" type="button" @click="copyExport">一键复制</button>
-                  <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">返回</button>
+                  <button class="btn btn-primary" type="button" @click="copyExport">{{ t('prompt.copyAllBtn') }}</button>
+                  <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">{{ t('common.back') }}</button>
                 </div>
               </div>
             </section>
@@ -839,19 +841,19 @@ onBeforeUnmount(() => {
             <!-- 右栏：纯文本导入模板 -->
             <section v-else-if="rightPanelView === 'import'" class="preset-detail">
               <div class="detail-header">
-                <h4>导入{{ catalogMode === 'generate' ? '文生图' : '图生图' }}纯文本模板</h4>
+                <h4>{{ t('prompt.importHeading', { mode: catalogMode === 'generate' ? t('common.modeGenerate') : t('common.modeEdit') }) }}</h4>
               </div>
               <div class="detail-card">
-                <p class="card-section-sub">支持 <code>=== 名称 ===</code> 后直接写提示词，也兼容 <code>[System]</code> / <code>[User]</code> 旧格式，多套用空行分隔。</p>
+                <p class="card-section-sub">{{ t('prompt.importSubPrefix') }}<code>=== Name ===</code>{{ t('prompt.importSubMid') }}<code>[System]</code> / <code>[User]</code>{{ t('prompt.importSubSuffix') }}</p>
                 <textarea
                   v-model="importText"
                   class="io-textarea"
                   rows="12"
-                  placeholder="粘贴模板内容..."
+                  :placeholder="t('prompt.importPlaceholder')"
                 ></textarea>
                 <div class="detail-form-actions">
-                  <button class="btn btn-primary" type="button" @click="doImport">合并导入</button>
-                  <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">返回</button>
+                  <button class="btn btn-primary" type="button" @click="doImport">{{ t('prompt.mergeImportBtn') }}</button>
+                  <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">{{ t('common.back') }}</button>
                 </div>
               </div>
             </section>
@@ -860,9 +862,9 @@ onBeforeUnmount(() => {
             <section v-else-if="editingPreset" class="preset-detail">
               <div class="detail-header">
                 <div class="detail-title-group">
-                  <h4>{{ editingPreset.name }}</h4>
-                  <span v-if="isEditingActiveInMain" class="active-tag">当前使用中</span>
-                  <span v-else-if="isEditingDefault" class="default-tag">默认预设</span>
+                  <h4>{{ displayPresetName(editingPreset.name, editingPreset.mode) }}</h4>
+                  <span v-if="isEditingActiveInMain" class="active-tag">{{ t('common.activeInUse') }}</span>
+                  <span v-else-if="isEditingDefault" class="default-tag">{{ t('prompt.defaultTag') }}</span>
                 </div>
                 <div class="detail-actions">
                   <button
@@ -871,7 +873,7 @@ onBeforeUnmount(() => {
                     type="button"
                     @click="applyEditingAsActive"
                   >
-                    设为当前
+                    {{ t('prompt.setCurrent') }}
                   </button>
                   <button
                     v-if="!isEditingDefault"
@@ -880,7 +882,7 @@ onBeforeUnmount(() => {
                     type="button"
                     @click="toggleCatalogLock"
                   >
-                    {{ isEditingLocked ? '已锁定' : '锁定' }}
+                    {{ isEditingLocked ? t('prompt.locked') : t('prompt.lock') }}
                   </button>
                   <button
                     v-if="isEditingDefault"
@@ -889,7 +891,7 @@ onBeforeUnmount(() => {
                     type="button"
                     @click="resetCatalogPreset"
                   >
-                    恢复默认
+                    {{ t('prompt.restoreDefault') }}
                   </button>
                   <button
                     v-else
@@ -898,19 +900,25 @@ onBeforeUnmount(() => {
                     type="button"
                     @click="deleteCatalogPreset"
                   >
-                    删除预设
+                    {{ t('prompt.deletePreset') }}
                   </button>
                 </div>
               </div>
 
               <div class="detail-card detail-card-flex">
                 <div class="form-group">
-                  <label>预设名称</label>
+                  <label>{{ t('prompt.presetNameLabel') }}</label>
                   <div class="rename-row">
                     <input
+                      v-if="isEditingDefault"
+                      :value="displayPresetName(editingPreset.name, editingPreset.mode)"
+                      disabled
+                    />
+                    <input
+                      v-else
                       v-model="draftName"
-                      :disabled="isEditingDefault || isEditingLocked"
-                      placeholder="输入预设名称..."
+                      :disabled="isEditingLocked"
+                      :placeholder="t('prompt.nameInputPlaceholder')"
                       @keydown.enter.prevent="saveCatalogRename"
                     />
                     <button
@@ -920,21 +928,21 @@ onBeforeUnmount(() => {
                       :disabled="isEditingLocked || draftName.trim() === editingPreset.name"
                       @click="saveCatalogRename"
                     >
-                      保存名称
+                      {{ t('prompt.saveName') }}
                     </button>
                   </div>
-                  <p v-if="isEditingDefault" class="form-hint">默认预设名称固定，可直接编辑内容或恢复默认。</p>
+                  <p v-if="isEditingDefault" class="form-hint">{{ t('prompt.defaultNameHint') }}</p>
                 </div>
 
                 <div class="form-group detail-prompt-group">
-                  <label>提示词内容</label>
+                  <label>{{ t('prompt.presetContentLabel') }}</label>
                   <textarea
                     v-model="editingPreset.userPrompt"
                     class="detail-textarea"
                     :readonly="isEditingLocked"
                     :class="{ 'is-locked': isEditingLocked }"
                     rows="11"
-                    :placeholder="catalogMode === 'generate' ? '描述主体、环境、构图、光线、色彩与风格...' : '输入你希望对图片做什么处理...'"
+                    :placeholder="catalogMode === 'generate' ? t('prompt.placeholderGenerate') : t('prompt.placeholderEdit')"
                     @input="onCatalogPromptInput"
                   ></textarea>
                 </div>

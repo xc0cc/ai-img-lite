@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { displayWorkspaceName, t } from '../i18n/index.js'
 
 const props = defineProps({
   workspaces: { type: Array, required: true },
@@ -15,6 +16,7 @@ const rootRef = ref(null)
 const activeWorkspace = computed(() =>
   props.workspaces.find(ws => ws.id === props.activeId) || props.workspaces[0] || { id: '', name: '默认工作区' }
 )
+const activeWorkspaceLabel = computed(() => displayWorkspaceName(activeWorkspace.value.name))
 
 function toggleOpen() {
   if (props.disabled) return
@@ -77,25 +79,25 @@ onBeforeUnmount(() => {
       :disabled="disabled"
       :aria-expanded="open"
       aria-haspopup="listbox"
-      :title="disabled ? '处理中暂不可切换工作区' : `当前工作区：${activeWorkspace.name}（点击切换或管理）`"
+      :title="disabled ? t('workspace.triggerDisabledTitle') : t('workspace.triggerTitle', { name: activeWorkspaceLabel })"
       @click="toggleOpen"
     >
       <svg class="ws-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
       </svg>
-      <span class="ws-name">{{ activeWorkspace.name }}</span>
+      <span class="ws-name">{{ activeWorkspaceLabel }}</span>
       <svg class="ws-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="6 9 12 15 18 9" />
       </svg>
     </button>
 
-    <div v-if="open" class="ws-popover" role="dialog" aria-label="工作区切换与管理">
+    <div v-if="open" class="ws-popover" role="dialog" :aria-label="t('workspace.dialogAria')">
       <div class="ws-popover-head">
-        <strong>工作区 ({{ workspaces.length }})</strong>
-        <button type="button" class="ws-new-btn" @click="handleCreate">+ 新建</button>
+        <strong>{{ t('workspace.heading', { count: workspaces.length }) }}</strong>
+        <button type="button" class="ws-new-btn" @click="handleCreate">{{ t('workspace.newBtn') }}</button>
       </div>
 
-      <div class="ws-list" role="listbox" aria-label="工作区列表">
+      <div class="ws-list" role="listbox" :aria-label="t('workspace.listAria')">
         <div
           v-for="ws in workspaces"
           :key="ws.id"
@@ -106,13 +108,13 @@ onBeforeUnmount(() => {
           @click="handleSelect(ws.id)"
         >
           <span class="ws-check" aria-hidden="true">{{ ws.id === activeId ? '✓' : '' }}</span>
-          <span class="ws-row-name" :title="ws.name">{{ ws.name }}</span>
+          <span class="ws-row-name" :title="displayWorkspaceName(ws.name)">{{ displayWorkspaceName(ws.name) }}</span>
           <div class="ws-row-actions">
             <button
               type="button"
               class="ws-row-btn"
-              title="重命名工作区"
-              :aria-label="`重命名 ${ws.name}`"
+              :title="t('workspace.renameTitle')"
+              :aria-label="t('workspace.renameAria', { name: displayWorkspaceName(ws.name) })"
               @click.stop="handleRename(ws.id)"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -124,8 +126,8 @@ onBeforeUnmount(() => {
               type="button"
               class="ws-row-btn danger"
               :disabled="workspaces.length <= 1"
-              :title="workspaces.length <= 1 ? '至少保留一个工作区' : '删除工作区及其缓存图片'"
-              :aria-label="`删除 ${ws.name}`"
+              :title="workspaces.length <= 1 ? t('workspace.deleteDisabledTitle') : t('workspace.deleteTitle')"
+              :aria-label="t('workspace.deleteAria', { name: displayWorkspaceName(ws.name) })"
               @click.stop="handleDelete(ws.id)"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

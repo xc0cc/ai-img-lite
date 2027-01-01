@@ -57,6 +57,8 @@ export const GOOGLE_IMAGE_SIZES = ['auto', '512px', '1K', '2K', '4K']
 export const REQUEST_TIMEOUT_OPTIONS = [60, 120, 180, 300]
 export const EDIT_BATCH_MODES = ['each', 'multi']
 
+import { t } from '../i18n/index.js'
+
 export const DEFAULT_RETRY_RULES = {
   rateLimit: true,
   gateway: true,
@@ -68,13 +70,13 @@ export const DEFAULT_RETRY_RULES = {
 }
 
 export const RETRY_RULE_OPTIONS = [
-  { key: 'rateLimit', label: '429 限流', desc: '请求过快 / 触发配额' },
-  { key: 'gateway', label: '502 / 503 / 504 网关', desc: '上游拥堵或短暂波动' },
-  { key: 'server500', label: '500 服务内部错误', desc: '服务端偶发崩溃' },
-  { key: 'networkTimeout', label: '超时 / 网络断连', desc: '408 或请求中断' },
-  { key: 'noImage', label: '返回无图 / 空响应', desc: 'No image in response 等' },
-  { key: 'badRequest400', label: '400 请求错误', desc: '慎开，参数错会白试' },
-  { key: 'other', label: '其他非鉴权错误', desc: '404 / 422 / 其他 5xx' },
+  { key: 'rateLimit', get label() { return t('api.retryRule.rateLimit.label') }, get desc() { return t('api.retryRule.rateLimit.desc') } },
+  { key: 'gateway', get label() { return t('api.retryRule.gateway.label') }, get desc() { return t('api.retryRule.gateway.desc') } },
+  { key: 'server500', get label() { return t('api.retryRule.server500.label') }, get desc() { return t('api.retryRule.server500.desc') } },
+  { key: 'networkTimeout', get label() { return t('api.retryRule.networkTimeout.label') }, get desc() { return t('api.retryRule.networkTimeout.desc') } },
+  { key: 'noImage', get label() { return t('api.retryRule.noImage.label') }, get desc() { return t('api.retryRule.noImage.desc') } },
+  { key: 'badRequest400', get label() { return t('api.retryRule.badRequest400.label') }, get desc() { return t('api.retryRule.badRequest400.desc') } },
+  { key: 'other', get label() { return t('api.retryRule.other.label') }, get desc() { return t('api.retryRule.other.desc') } },
 ]
 
 export function normalizeRetryRules(rules) {
@@ -158,9 +160,9 @@ function normalizeModels(models, fallbackApiMode = 'images') {
 
 function providerNameFromUrl(url) {
   try {
-    return new URL(url).hostname || '自定义服务'
+    return new URL(url).hostname || t('common.customService')
   } catch {
-    return '自定义服务'
+    return t('common.customService')
   }
 }
 
@@ -184,7 +186,7 @@ export function normalizeApiSettings(value = {}) {
         : models[0]?.id || ''
       return {
         id: String(provider.id || `provider-${index + 1}`),
-        name: String(provider.name || providerNameFromUrl(provider.url)).trim() || `服务 ${index + 1}`,
+        name: String(provider.name || providerNameFromUrl(provider.url)).trim() || t('common.serviceFallback', { index: index + 1 }),
         url: String(provider.url || '').trim(),
         apiKey: String(provider.apiKey || ''),
         models,
@@ -320,7 +322,7 @@ export function mergeImportedProviders(existingProviders = [], rawInput) {
     try {
       parsed = JSON.parse(rawInput)
     } catch {
-      throw new Error('JSON 格式无效，请检查导入内容')
+      throw new Error(t('api.invalidCatalogJson'))
     }
   } else {
     parsed = rawInput
@@ -331,14 +333,14 @@ export function mergeImportedProviders(existingProviders = [], rawInput) {
     : (Array.isArray(parsed?.providers) ? parsed.providers : null)
 
   if (!incomingList || !incomingList.length) {
-    throw new Error('未识别到有效的服务商配置')
+    throw new Error(t('api.noValidProviders'))
   }
 
   const resultProviders = (Array.isArray(existingProviders) ? existingProviders : []).map((provider, index) => {
     const models = normalizeModels(provider.models, 'images')
     return {
       id: String(provider.id || `provider-${index + 1}`),
-      name: String(provider.name || providerNameFromUrl(provider.url)).trim() || `服务 ${index + 1}`,
+      name: String(provider.name || providerNameFromUrl(provider.url)).trim() || t('common.serviceFallback', { index: index + 1 }),
       url: String(provider.url || '').trim().replace(/\/+$/, ''),
       apiKey: String(provider.apiKey || ''),
       models,
@@ -397,7 +399,7 @@ export function mergeImportedProviders(existingProviders = [], rawInput) {
   })
 
   if (!validIncomingCount) {
-    throw new Error('未识别到有效的服务商配置')
+    throw new Error(t('api.noValidProviders'))
   }
 
   return {

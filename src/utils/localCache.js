@@ -1,4 +1,6 @@
 export const CACHE_ENABLED_KEY = 'image-processor-local-cache-enabled'
+import { t } from '../i18n/index.js'
+
 export const DEFAULT_WORKSPACE_ID = 'default'
 export const DEFAULT_WORKSPACE_NAME = '默认工作区'
 export const WORKSPACES_STORAGE_KEY = 'image-processor-workspaces'
@@ -360,7 +362,7 @@ export function deserializeResults(list, hydrateMedia) {
             ...item,
             retrying: false,
             success: false,
-            error: '页面刷新中断，可点击重试',
+            error: t('cache.interruptedRetryable'),
           }
         : { ...item }
       return typeof hydrateMedia === 'function' ? hydrateMedia(base) : base
@@ -376,7 +378,7 @@ export function recoverInterruptedLogs(logs) {
       return {
         ...log,
         status: 'failed',
-        error: '页面刷新中断',
+        error: t('cache.interruptedLog'),
         endTime,
         durationMs: typeof log.durationMs === 'number'
           ? log.durationMs
@@ -433,7 +435,7 @@ export function mergeInterruptedRun(activeRun, resultsByMode, restoredInputs = [
         name: task.name || task.id,
         success: false,
         retrying: false,
-        error: missingRefs ? '页面刷新中断（参考原图已移除，无法重试）' : '页面刷新中断，可点击重试',
+        error: missingRefs ? t('cache.interruptedMissingRefs') : t('cache.interruptedRetryable'),
       })
       existingIds.add(task.id)
       addedCount++
@@ -460,7 +462,7 @@ export function mergeInterruptedRun(activeRun, resultsByMode, restoredInputs = [
       name: task.name || task.id,
       success: false,
       retrying: false,
-      error: missingEditSource ? '页面刷新中断（原图已移除，无法重试）' : '页面刷新中断，可点击重试',
+      error: missingEditSource ? t('cache.interruptedMissingSource') : t('cache.interruptedRetryable'),
     })
     existingIds.add(task.id)
     addedCount++
@@ -539,7 +541,7 @@ function openDb() {
       }
       req.onblocked = () => {
         cachedDbPromise = null
-        reject(new Error('IndexedDB 被其他标签页阻塞'))
+        reject(new Error(t('cache.idbBlocked')))
       }
     } catch (e) {
       cachedDbPromise = null
@@ -555,24 +557,24 @@ function classifyWriteError(e) {
   return {
     ok: false,
     isQuotaExceeded,
-    error: e?.message || String(e || '写入本地缓存失败'),
+    error: e?.message || String(e || t('cache.writeErrorDefault')),
   }
 }
 
 export async function checkLocalCacheAvailable() {
   if (typeof indexedDB === 'undefined') {
-    return { ok: false, error: '当前浏览器不支持 IndexedDB' }
+    return { ok: false, error: t('cache.idbUnsupported') }
   }
   try {
     const db = await openDb()
-    if (!db) return { ok: false, error: '当前环境无法使用本地缓存' }
+    if (!db) return { ok: false, error: t('cache.envUnavailable') }
     return { ok: true }
   } catch (e) {
     return {
       ok: false,
       error: e?.name === 'SecurityError'
-        ? '当前页面（例如直接双击打开的本地 HTML）被浏览器禁止访问本地缓存'
-        : (e?.message || '当前浏览器禁止使用本地缓存'),
+        ? t('cache.fileProtocolDenied')
+        : (e?.message || t('cache.browserDenied')),
     }
   }
 }
@@ -580,13 +582,13 @@ export async function checkLocalCacheAvailable() {
 export async function saveCacheEntry(key, value) {
   try {
     const db = await openDb()
-    if (!db) return { ok: false, isQuotaExceeded: false, error: '当前环境不支持本地缓存' }
+    if (!db) return { ok: false, isQuotaExceeded: false, error: t('cache.envUnsupported') }
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite')
       tx.objectStore(STORE_NAME).put({ key, value, updatedAt: Date.now() })
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error || new Error('事务已中止'))
+      tx.onabort = () => reject(tx.error || new Error(t('cache.txAborted')))
     })
     return { ok: true }
   } catch (e) {
@@ -600,7 +602,7 @@ export async function saveCacheEntries(entriesMap, blobsMap = null) {
   if (!snapshotKeys.length && !blobKeys.length) return { ok: true }
   try {
     const db = await openDb()
-    if (!db) return { ok: false, isQuotaExceeded: false, error: '当前环境不支持本地缓存' }
+    if (!db) return { ok: false, isQuotaExceeded: false, error: t('cache.envUnsupported') }
     const storeNames = []
     if (snapshotKeys.length) storeNames.push(STORE_NAME)
     if (blobKeys.length && db.objectStoreNames.contains(BLOB_STORE_NAME)) storeNames.push(BLOB_STORE_NAME)
@@ -632,7 +634,7 @@ export async function saveCacheEntries(entriesMap, blobsMap = null) {
       }
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error || new Error('事务已中止'))
+      tx.onabort = () => reject(tx.error || new Error(t('cache.txAborted')))
     })
     return { ok: true }
   } catch (e) {
@@ -716,7 +718,7 @@ export async function pruneUnusedBlobs(activeKeySet) {
       for (const key of stale) store.delete(key)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error || new Error('事务已中止'))
+      tx.onabort = () => reject(tx.error || new Error(t('cache.txAborted')))
     })
     return stale.length
   } catch {
@@ -856,7 +858,7 @@ export async function pruneWorkspaceUnusedBlobs(workspaceId, activeKeySet, { inc
       for (const key of stale) store.delete(key)
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error || new Error('事务已中止'))
+      tx.onabort = () => reject(tx.error || new Error(t('cache.txAborted')))
     })
     return stale.length
   } catch {
@@ -934,11 +936,11 @@ export async function deleteWorkspaceCacheData(workspaceId, { includeLegacy = fa
       }
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error || new Error('事务已中止'))
+      tx.onabort = () => reject(tx.error || new Error(t('cache.txAborted')))
     })
     return { ok: true, deletedBlobs: blobKeysToDelete.length }
   } catch (e) {
-    return { ok: false, error: e?.message || '删除工作区缓存失败' }
+    return { ok: false, error: e?.message || t('cache.deleteWorkspaceFailed') }
   }
 }
 
@@ -1054,11 +1056,11 @@ export async function clearAllCacheEntries() {
       }
       tx.oncomplete = () => resolve()
       tx.onerror = () => reject(tx.error)
-      tx.onabort = () => reject(tx.error || new Error('事务已中止'))
+      tx.onabort = () => reject(tx.error || new Error(t('cache.txAborted')))
     })
     return { ok: true }
   } catch (e) {
-    return { ok: false, error: e?.message || '清空本地缓存失败' }
+    return { ok: false, error: e?.message || t('cache.clearFailed') }
   }
 }
 

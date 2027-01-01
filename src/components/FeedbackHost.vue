@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useFeedbackState } from '../composables/useFeedback.js'
+import { t } from '../i18n/index.js'
 
 const { toasts, activeDialog, dismissToast, triggerToastAction, resolveActiveDialog } = useFeedbackState()
 const inputRef = ref(null)
@@ -50,7 +51,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
       <button
         type="button"
         class="toast-close"
-        aria-label="关闭通知"
+        :aria-label="t('feedback.closeToastAria')"
         @click="dismissToast(item.id)"
       >×</button>
     </div>

@@ -225,7 +225,7 @@ export function getExtFromMime(mimeType) {
   return map[mimeType] || 'png'
 }
 
-const IMAGE_EXT_PATTERN = /\.(png|jpe?g|webp|gif|svg|bmp)(?=$| \(重试\)$)/i
+const IMAGE_EXT_PATTERN = /\.(png|jpe?g|webp|gif|svg|bmp)(?=$| \((?:重试|Retry)\)$)/i
 
 export function buildDownloadFilename(rawName, mimeType) {
   const ext = getExtFromMime(mimeType)

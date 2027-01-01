@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js'
+
 function loadImageFromBlob(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob)
@@ -18,7 +20,7 @@ function canvasToPngBlob(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob)
-      else reject(new Error('生成 PNG 遮罩失败'))
+      else reject(new Error(t('mask.errEncodePng')))
     }, 'image/png')
   })
 }
@@ -118,7 +120,7 @@ export async function loadMaskBlobToPaintCanvas(maskBlob, paintCanvas) {
  */
 export async function buildHighlightedOverlayBlob(sourceBlob, maskBlob) {
   if (!sourceBlob || !maskBlob || typeof document === 'undefined') {
-    throw new Error('缺少原图或遮罩数据')
+    throw new Error(t('mask.errMissingSource'))
   }
   const [sourceImg, maskImg] = await Promise.all([
     loadImageFromBlob(sourceBlob),
@@ -127,14 +129,14 @@ export async function buildHighlightedOverlayBlob(sourceBlob, maskBlob) {
   const width = sourceImg.naturalWidth || sourceImg.width
   const height = sourceImg.naturalHeight || sourceImg.height
   if (!width || !height) {
-    throw new Error('无法读取原图尺寸')
+    throw new Error(t('mask.errReadSize'))
   }
 
   const outCanvas = document.createElement('canvas')
   outCanvas.width = width
   outCanvas.height = height
   const outCtx = outCanvas.getContext('2d')
-  if (!outCtx) throw new Error('无法创建画布上下文')
+  if (!outCtx) throw new Error(t('mask.errCanvasCtx'))
   outCtx.drawImage(sourceImg, 0, 0, width, height)
 
   const maskCanvas = document.createElement('canvas')

@@ -6,15 +6,16 @@ import {
   normalizeApiSettings,
 } from './apiCatalog.js'
 import { DEFAULT_DOWNLOAD_OPTIONS, normalizeDownloadOptions } from './imageExport.js'
+import { t, normalizeLocale } from '../i18n/index.js'
 
 export const MIGRATION_FORMAT_APP = 'image-processor'
 export const MIGRATION_FORMAT_VERSION = 1
 
 export const MIGRATION_SECTIONS = [
-  { key: 'apiProviders', label: 'API 服务商与模型', desc: '服务商地址、模型列表与默认选中项' },
-  { key: 'apiParams', label: '请求与图片参数', desc: '并发、重试、超时、生成数量与画质尺寸' },
-  { key: 'prompts', label: '提示词预设', desc: '图生图与文生图全部预设及锁定状态' },
-  { key: 'preferences', label: '界面与操作偏好', desc: '深色模式、模式顺序、压缩与下载设置' },
+  { key: 'apiProviders', get label() { return t('migration.sections.apiProviders.label') }, get desc() { return t('migration.sections.apiProviders.desc') } },
+  { key: 'apiParams', get label() { return t('migration.sections.apiParams.label') }, get desc() { return t('migration.sections.apiParams.desc') } },
+  { key: 'prompts', get label() { return t('migration.sections.prompts.label') }, get desc() { return t('migration.sections.prompts.desc') } },
+  { key: 'preferences', get label() { return t('migration.sections.preferences.label') }, get desc() { return t('migration.sections.preferences.desc') } },
 ]
 
 export const API_PARAM_KEYS = [
@@ -94,7 +95,7 @@ function normalizeIncomingProviders(rawProviders) {
     const models = Array.isArray(provider.models) ? provider.models : []
     normalized.push({
       id,
-      name: String(provider.name || '').trim() || new URL(url).hostname || `服务 ${index + 1}`,
+      name: String(provider.name || '').trim() || new URL(url).hostname || t('common.serviceFallback', { index: index + 1 }),
       url,
       apiKey: String(provider.apiKey || ''),
       models,
@@ -160,8 +161,10 @@ export function buildMigrationBundle(snapshot = {}, options = {}) {
 
   if (requested.preferences && snapshot.preferences && typeof snapshot.preferences === 'object') {
     const p = snapshot.preferences
+    const normLocale = normalizeLocale(p.locale)
     sections.preferences = {
       darkMode: Boolean(p.darkMode),
+      ...(normLocale ? { locale: normLocale } : {}),
       mode: p.mode === 'generate' ? 'generate' : 'edit',
       modeOrder: p.modeOrder === 'generate-first' ? 'generate-first' : 'edit-first',
       uploadMaxEdge: Math.max(0, Number(p.uploadMaxEdge) || 0),
@@ -182,18 +185,18 @@ export function parseMigrationBundle(rawInput) {
   let parsed
   if (typeof rawInput === 'string') {
     const trimmed = rawInput.trim()
-    if (!trimmed) throw new Error('请选择或粘贴 JSON 配置内容')
+    if (!trimmed) throw new Error(t('migration.errEmpty'))
     try {
       parsed = JSON.parse(trimmed)
     } catch {
-      throw new Error('JSON 格式无效，请检查文件内容')
+      throw new Error(t('migration.errInvalidJson'))
     }
   } else {
     parsed = rawInput
   }
 
   if (!parsed || typeof parsed !== 'object') {
-    throw new Error('未识别到有效的迁移配置')
+    throw new Error(t('migration.errUnrecognized'))
   }
 
   let sections = null
@@ -208,7 +211,7 @@ export function parseMigrationBundle(rawInput) {
     sections = { apiProviders: { providers: parsed.providers } }
     isLegacyProviders = true
   } else {
-    throw new Error('未识别到有效的迁移配置结构')
+    throw new Error(t('migration.errInvalidStructure'))
   }
 
   const normalizedSections = {}
@@ -276,7 +279,7 @@ export function parseMigrationBundle(rawInput) {
   }
 
   if (!Object.keys(availableSections).length) {
-    throw new Error('文件中没有可导入的有效配置模块')
+    throw new Error(t('migration.errNoValidSections'))
   }
 
   return {
@@ -400,6 +403,7 @@ export function applyPromptPresetsMigration(currentPresets = [], incomingPresets
 export function applyPreferencesMigration(currentPrefs = {}, incomingPrefs = {}) {
   const next = {
     darkMode: Boolean(currentPrefs.darkMode),
+    ...(normalizeLocale(currentPrefs.locale) ? { locale: normalizeLocale(currentPrefs.locale) } : {}),
     mode: currentPrefs.mode === 'generate' ? 'generate' : 'edit',
     modeOrder: currentPrefs.modeOrder === 'generate-first' ? 'generate-first' : 'edit-first',
     uploadMaxEdge: Math.max(0, Number(currentPrefs.uploadMaxEdge) || 0),
@@ -410,6 +414,8 @@ export function applyPreferencesMigration(currentPrefs = {}, incomingPrefs = {})
   if (!incomingPrefs || typeof incomingPrefs !== 'object') return next
 
   if (typeof incomingPrefs.darkMode === 'boolean') next.darkMode = incomingPrefs.darkMode
+  const incomingLocale = normalizeLocale(incomingPrefs.locale)
+  if (incomingLocale) next.locale = incomingLocale
   if (incomingPrefs.mode === 'edit' || incomingPrefs.mode === 'generate') next.mode = incomingPrefs.mode
   if (incomingPrefs.modeOrder === 'edit-first' || incomingPrefs.modeOrder === 'generate-first') {
     next.modeOrder = incomingPrefs.modeOrder

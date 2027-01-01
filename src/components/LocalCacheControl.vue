@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { confirmDialog, notify } from '../composables/useFeedback.js'
 import { copyTextToClipboard } from '../utils/clipboard.js'
 import { MIGRATION_SECTIONS, parseMigrationBundle } from '../utils/dataMigration.js'
+import { t } from '../i18n/index.js'
 import { downloadBlob } from '../utils/image.js'
 
 const props = defineProps({
@@ -69,8 +70,8 @@ const hasImportSelection = computed(() =>
 
 function sectionMeta(key) {
   const m = props.migrationSummary || {}
-  if (key === 'apiProviders') return `${m.providerCount || 0} 服务商 · ${m.modelCount || 0} 模型`
-  if (key === 'prompts') return `${m.promptCount || 0} 条预设`
+  if (key === 'apiProviders') return t('migration.providersSummary', { providers: m.providerCount || 0, models: m.modelCount || 0 })
+  if (key === 'prompts') return t('migration.promptsSummary', { count: m.promptCount || 0 })
   return ''
 }
 
@@ -78,9 +79,12 @@ function importSectionMeta(key) {
   const s = parsedImport.value?.summary
   if (!s) return ''
   if (key === 'apiProviders') {
-    return `${s.providerCount} 服务商 · ${s.modelCount} 模型${s.hasApiKeys ? ' · 含 Key' : ''}`
+    return t(s.hasApiKeys ? 'migration.providersSummaryWithKey' : 'migration.providersSummary', {
+      providers: s.providerCount,
+      models: s.modelCount,
+    })
   }
-  if (key === 'prompts') return `${s.promptCount} 条预设`
+  if (key === 'prompts') return t('migration.promptsSummary', { count: s.promptCount })
   return ''
 }
 
@@ -105,7 +109,7 @@ function parseRawForImport(text) {
     }
     importMode.value = 'merge'
   } catch (err) {
-    importError.value = err.message || '解析配置文件失败'
+    importError.value = err.message || t('migration.parseError')
   }
 }
 
@@ -118,7 +122,7 @@ async function onImportFileChange(e) {
     importRawText.value = text
     parseRawForImport(text)
   } catch {
-    importError.value = '读取文件失败，请重试'
+    importError.value = t('migration.readFileError')
   }
 }
 
@@ -143,7 +147,7 @@ function handleDownloadMigration() {
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
   downloadBlob(blob, `ai-img-lite-config-${stamp}.json`)
-  notify.success('已导出配置文件')
+  notify.success(t('migration.exported'))
 }
 
 async function handleCopyMigration() {
@@ -152,9 +156,9 @@ async function handleCopyMigration() {
   if (!json) return
   try {
     await copyTextToClipboard(json)
-    notify.success('已复制配置 JSON')
+    notify.success(t('migration.copied'))
   } catch {
-    notify.error('复制失败，请手动下载')
+    notify.error(t('migration.copyFailed'))
   }
 }
 
@@ -162,9 +166,9 @@ async function handleConfirmImport() {
   if (!hasImportSelection.value || typeof props.applyImportMigration !== 'function') return
   if (importMode.value === 'overwrite') {
     const ok = await confirmDialog({
-      title: '覆盖现有配置',
-      message: '覆盖模式会用备份文件完全替换已勾选模块中的现有配置，确定继续吗？',
-      confirmText: '确认覆盖',
+      title: t('migration.overwriteConfirmTitle'),
+      message: t('migration.overwriteConfirmMsg'),
+      confirmText: t('migration.overwriteConfirmBtn'),
       danger: true,
     })
     if (!ok) return
@@ -214,11 +218,11 @@ onBeforeUnmount(() => {
       @click="open = !open"
     >
       <span class="cache-dot" :class="{ on: enabled }" aria-hidden="true"></span>
-      <span>数据</span>
+      <span>{{ t('cache.buttonLabel') }}</span>
       <span v-if="enabled && stats.totalBytes > 0" class="cache-size-chip">{{ sizeText }}</span>
     </button>
 
-    <div v-if="open" class="cache-popover" role="dialog" aria-label="数据与配置迁移">
+    <div v-if="open" class="cache-popover" role="dialog" :aria-label="t('cache.dialogAria')">
       <div class="popover-tabs" role="tablist">
         <button
           type="button"
@@ -228,7 +232,7 @@ onBeforeUnmount(() => {
           :class="{ active: activeTab === 'cache' }"
           @click="activeTab = 'cache'"
         >
-          本地缓存
+          {{ t('cache.tabCache') }}
         </button>
         <button
           type="button"
@@ -238,7 +242,7 @@ onBeforeUnmount(() => {
           :class="{ active: activeTab === 'migration' }"
           @click="activeTab = 'migration'"
         >
-          配置迁移
+          {{ t('cache.tabMigration') }}
         </button>
       </div>
 
@@ -246,24 +250,24 @@ onBeforeUnmount(() => {
       <template v-if="activeTab === 'cache'">
         <div class="cache-row">
           <div class="cache-label-group">
-            <strong>本地缓存</strong>
-            <small>仅存于当前浏览器，刷新不丢图片与记录</small>
+            <strong>{{ t('cache.title') }}</strong>
+            <small>{{ t('cache.desc') }}</small>
           </div>
-          <label class="cache-switch" :aria-label="enabled ? '关闭本地缓存' : '开启本地缓存'">
+          <label class="cache-switch" :aria-label="enabled ? t('cache.disableAria') : t('cache.enableAria')">
             <input type="checkbox" :checked="enabled" @change="emit('toggle')" />
             <span class="cache-switch-track"></span>
           </label>
         </div>
 
         <div class="cache-stats-box">
-          <span>原图 {{ stats.inputCount }}</span>
-          <span>结果 {{ stats.resultCount }}</span>
-          <span>记录 {{ stats.logCount }}</span>
-          <span>历史 {{ stats.historyCount }}</span>
-          <span class="cache-stats-size">{{ enabled ? '缓存占用' : (stats.totalBytes > 0 ? '残留缓存' : '缓存占用') }} {{ sizeText }}</span>
+          <span>{{ t('cache.statInputs', { count: stats.inputCount }) }}</span>
+          <span>{{ t('cache.statResults', { count: stats.resultCount }) }}</span>
+          <span>{{ t('cache.statLogs', { count: stats.logCount }) }}</span>
+          <span>{{ t('cache.statHistory', { count: stats.historyCount }) }}</span>
+          <span class="cache-stats-size">{{ enabled ? t('cache.sizeLabel') : (stats.totalBytes > 0 ? t('cache.residualLabel') : t('cache.sizeLabel')) }} {{ sizeText }}</span>
         </div>
 
-        <p class="cache-tip">关闭开关只会停止自动保存，不会删除已有缓存。</p>
+        <p class="cache-tip">{{ t('cache.offTip') }}</p>
 
         <div class="cache-actions">
           <button
@@ -272,7 +276,7 @@ onBeforeUnmount(() => {
             :disabled="!canExport"
             @click="emit('export-archive')"
           >
-            {{ exporting ? '打包中...' : '导出归档 (ZIP)' }}
+            {{ exporting ? t('cache.exporting') : t('cache.exportZip') }}
           </button>
           <button
             type="button"
@@ -280,7 +284,7 @@ onBeforeUnmount(() => {
             :disabled="!canExport || processing"
             @click="emit('export-and-clear')"
           >
-            导出并清空
+            {{ t('cache.exportAndClear') }}
           </button>
         </div>
 
@@ -290,7 +294,7 @@ onBeforeUnmount(() => {
           :disabled="!canClear"
           @click="emit('clear-cache')"
         >
-          清空全部本地缓存
+          {{ t('cache.clearAll') }}
         </button>
       </template>
 
@@ -303,7 +307,7 @@ onBeforeUnmount(() => {
             :class="{ active: migrationView === 'export' }"
             @click="migrationView = 'export'"
           >
-            导出配置
+            {{ t('migration.tabExport') }}
           </button>
           <button
             type="button"
@@ -311,13 +315,13 @@ onBeforeUnmount(() => {
             :class="{ active: migrationView === 'import' }"
             @click="migrationView = 'import'"
           >
-            导入配置
+            {{ t('migration.tabImport') }}
           </button>
         </div>
 
         <!-- 导出子视图 -->
         <div v-if="migrationView === 'export'" class="mig-panel">
-          <p class="cache-tip">勾选要打包的配置，导出为单个 JSON 文件方便换设备迁移。</p>
+          <p class="cache-tip">{{ t('migration.exportTip') }}</p>
           <div class="mig-check-list">
             <label v-for="section in MIGRATION_SECTIONS" :key="section.key" class="mig-check-item">
               <input v-model="exportSelection[section.key]" type="checkbox" />
@@ -334,10 +338,10 @@ onBeforeUnmount(() => {
           <div v-if="exportSelection.apiProviders" class="mig-key-box">
             <label class="mig-key-toggle">
               <input v-model="includeApiKey" type="checkbox" />
-              <span>包含 API Key</span>
+              <span>{{ t('migration.includeApiKey') }}</span>
             </label>
             <p v-if="includeApiKey" class="mig-warning">
-              文件将包含明文 API Key，请仅在个人可信设备间保存，切勿分享给他人。
+              {{ t('migration.apiKeyWarning') }}
             </p>
           </div>
 
@@ -348,7 +352,7 @@ onBeforeUnmount(() => {
               :disabled="!hasExportSelection"
               @click="handleDownloadMigration"
             >
-              下载 JSON
+              {{ t('migration.downloadJson') }}
             </button>
             <button
               type="button"
@@ -356,24 +360,24 @@ onBeforeUnmount(() => {
               :disabled="!hasExportSelection"
               @click="handleCopyMigration"
             >
-              复制 JSON
+              {{ t('migration.copyJson') }}
             </button>
           </div>
         </div>
 
         <!-- 导入子视图 -->
         <div v-else class="mig-panel">
-          <p class="cache-tip">支持新版整体迁移 JSON，也兼容旧版服务商列表 JSON。</p>
+          <p class="cache-tip">{{ t('migration.importTip') }}</p>
           <div class="cache-actions">
             <button type="button" class="btn btn-secondary cache-action-btn" @click="fileInputRef?.click()">
-              选择 .json 文件
+              {{ t('migration.chooseFile') }}
             </button>
             <button
               type="button"
               class="btn btn-secondary cache-action-btn"
               @click="importPasteOpen = !importPasteOpen"
             >
-              {{ importPasteOpen ? '收起粘贴框' : '粘贴 JSON' }}
+              {{ importPasteOpen ? t('migration.collapsePaste') : t('migration.pasteJson') }}
             </button>
           </div>
           <input
@@ -389,10 +393,10 @@ onBeforeUnmount(() => {
               v-model="importRawText"
               class="mig-textarea"
               rows="5"
-              placeholder="在此粘贴迁移 JSON 内容..."
+              :placeholder="t('migration.pastePlaceholder')"
             ></textarea>
             <button type="button" class="btn btn-secondary cache-action-btn" @click="handleParsePasted">
-              解析内容
+              {{ t('migration.parseBtn') }}
             </button>
           </div>
 
@@ -400,8 +404,8 @@ onBeforeUnmount(() => {
 
           <div v-if="parsedImport" class="mig-preview">
             <div class="mig-preview-head">
-              <strong>已识别配置模块</strong>
-              <span v-if="parsedImport.isLegacyProviders" class="mig-legacy-pill">旧版服务商格式</span>
+              <strong>{{ t('migration.detectedSections') }}</strong>
+              <span v-if="parsedImport.isLegacyProviders" class="mig-legacy-pill">{{ t('migration.legacyProvidersPill') }}</span>
             </div>
 
             <div class="mig-check-list">
@@ -420,19 +424,19 @@ onBeforeUnmount(() => {
               </label>
             </div>
 
-            <div class="mig-mode-row" role="radiogroup" aria-label="导入方式">
+            <div class="mig-mode-row" role="radiogroup" :aria-label="t('migration.importModeAria')">
               <label class="mig-mode-option" :class="{ active: importMode === 'merge' }">
                 <input v-model="importMode" type="radio" value="merge" />
-                <span>合并（保留现有）</span>
+                <span>{{ t('migration.modeMerge') }}</span>
               </label>
               <label class="mig-mode-option" :class="{ active: importMode === 'overwrite' }">
                 <input v-model="importMode" type="radio" value="overwrite" />
-                <span>覆盖（完全替换）</span>
+                <span>{{ t('migration.modeOverwrite') }}</span>
               </label>
             </div>
 
             <p v-if="importMode === 'overwrite'" class="mig-warning">
-              覆盖模式将替换已勾选模块中的原有配置，请确认已完成备份。
+              {{ t('migration.overwriteWarn') }}
             </p>
 
             <div class="cache-actions">
@@ -442,10 +446,10 @@ onBeforeUnmount(() => {
                 :disabled="!hasImportSelection"
                 @click="handleConfirmImport"
               >
-                确认导入
+                {{ t('migration.confirmImport') }}
               </button>
               <button type="button" class="btn btn-secondary cache-action-btn" @click="resetImportState">
-                清除
+                {{ t('migration.clearBtn') }}
               </button>
             </div>
           </div>

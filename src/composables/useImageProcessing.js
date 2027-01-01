@@ -2,6 +2,7 @@ import { ref, reactive } from 'vue'
 import { createApiClient } from '../utils/api.js'
 import { base64ToBlob, blobToBase64 } from '../utils/image.js'
 import { buildHighlightedOverlayBlob } from '../utils/mask.js'
+import { isCancelError, t } from '../i18n/index.js'
 
 const MAX_LOG_ENTRIES = 500
 
@@ -117,7 +118,7 @@ export function useImageProcessing() {
           statusCode: null,
           error: null,
           retryCount: 0,
-          type: '首次',
+          type: t('log.typeInitial'),
         })
 
         const onRetry = (code, count) => {
@@ -195,7 +196,7 @@ export function useImageProcessing() {
         onResult({ id: img.id, name: img.name, task: img, ...result, durationMs, success: true })
       } else if (result.text) {
         const preview = String(result.text).trim().replace(/\s+/g, ' ').slice(0, 180)
-        const textError = preview ? `模型仅返回文本：${preview}` : 'Model returned text only'
+        const textError = preview ? t('api.modelTextOnly', { preview }) : 'Model returned text only'
         updateLog(logId, { status: 'failed', error: textError, endTime, durationMs })
         onResult({ id: img.id, name: img.name, task: img, text: result.text, durationMs, success: false, error: textError })
       } else {
@@ -205,11 +206,12 @@ export function useImageProcessing() {
     } catch (e) {
       const endTime = Date.now()
       const durationMs = Math.max(0, endTime - startedAt)
-      const msg = e?.message || '未知错误'
-      if (msg === '已取消') {
-        updateLog(logId, { status: 'failed', error: msg, endTime, durationMs })
+      const msg = e?.message || t('common.unknownError')
+      if (isCancelError(e)) {
+        const cancelMsg = t('common.cancelled')
+        updateLog(logId, { status: 'failed', error: cancelMsg, endTime, durationMs })
         if (options.notifyOnCancel) {
-          onResult({ id: img.id, name: img.name, task: img, durationMs, success: false, cancelled: true, error: msg })
+          onResult({ id: img.id, name: img.name, task: img, durationMs, success: false, cancelled: true, error: cancelMsg })
         }
         return
       }
@@ -249,7 +251,7 @@ export function useImageProcessing() {
       statusCode: null,
       error: null,
       retryCount: 0,
-      type: '重试',
+      type: t('log.typeRetry'),
     })
 
     const onRetry = (code, count) => {
@@ -307,7 +309,7 @@ export function useImageProcessing() {
           statusCode: null,
           error: null,
           retryCount: 0,
-          type: '重试',
+          type: t('log.typeRetry'),
         })
 
         const onRetry = (code, count) => {
@@ -346,7 +348,7 @@ export function useImageProcessing() {
             durationMs: 0,
             success: false,
             cancelled: true,
-            error: '已取消',
+            error: t('common.cancelled'),
           })
         }
       }

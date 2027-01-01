@@ -12,6 +12,7 @@ import ResultViewer from './components/ResultViewer.vue'
 import RequestLog from './components/RequestLog.vue'
 import FeedbackHost from './components/FeedbackHost.vue'
 import brandLogoUrl from './assets/logo.png?inline'
+import { displayWorkspaceName, locale, setLocale, t, toggleLocale } from './i18n/index.js'
 import { useApiSettings } from './composables/useApiSettings.js'
 import { confirmDialog, dismissToast, notify, promptDialog } from './composables/useFeedback.js'
 import { useImageProcessing } from './composables/useImageProcessing.js'
@@ -135,6 +136,7 @@ function buildMigrationExportJson({ sections, includeApiKey }) {
       promptPresets: promptRef.value?.getAllPresets?.() || [],
       preferences: {
         darkMode: darkMode.value,
+        locale: locale.value,
         mode: mode.value,
         modeOrder: modeOrder.value[0] === 'generate' ? 'generate-first' : 'edit-first',
         uploadMaxEdge: uploadMaxEdge.value,
@@ -162,13 +164,13 @@ function handleApplyImportMigration({ bundle, selectedSections, mode: importMode
     flushApiSettings()
     if (selectedSections.apiProviders) {
       if (stats.overwrittenProviders) {
-        summaryParts.push(`已覆盖 API 服务商（${nextSettings.providers.length} 个）`)
+        summaryParts.push(t('migration.doneOverwroteProviders', { count: nextSettings.providers.length }))
       } else {
-        summaryParts.push(`新增 ${stats.addedProviders} 个服务商 / ${stats.addedModels} 个模型`)
+        summaryParts.push(t('migration.doneAddedProviders', { providers: stats.addedProviders, models: stats.addedModels }))
       }
     }
     if (selectedSections.apiParams && stats.updatedParams) {
-      summaryParts.push('已更新请求与图片参数')
+      summaryParts.push(t('migration.doneUpdatedParams'))
     }
   }
 
@@ -181,15 +183,20 @@ function handleApplyImportMigration({ bundle, selectedSections, mode: importMode
     )
     promptRef.value.replacePresets(nextPresets)
     if (importMode === 'overwrite') {
-      summaryParts.push(`已覆盖提示词预设（${nextPresets.length} 条）`)
+      summaryParts.push(t('migration.doneOverwrotePrompts', { count: nextPresets.length }))
     } else {
-      summaryParts.push(`提示词新增 ${added} 条${skipped ? `（跳过重名 ${skipped} 条）` : ''}`)
+      summaryParts.push(
+        skipped
+          ? t('migration.doneAddedPromptsWithSkip', { added, skipped })
+          : t('migration.doneAddedPrompts', { added })
+      )
     }
   }
 
   if (selectedSections.preferences && sections.preferences) {
     const currentPrefs = {
       darkMode: darkMode.value,
+      locale: locale.value,
       mode: mode.value,
       modeOrder: modeOrder.value[0] === 'generate' ? 'generate-first' : 'edit-first',
       uploadMaxEdge: uploadMaxEdge.value,
@@ -199,6 +206,9 @@ function handleApplyImportMigration({ bundle, selectedSections, mode: importMode
     const nextPrefs = applyPreferencesMigration(currentPrefs, sections.preferences)
     darkMode.value = nextPrefs.darkMode
     safeSetStorage('darkMode', nextPrefs.darkMode ? '1' : '0')
+    if (nextPrefs.locale === 'zh' || nextPrefs.locale === 'en') {
+      setLocale(nextPrefs.locale)
+    }
     modeOrder.value = nextPrefs.modeOrder === 'generate-first' ? ['generate', 'edit'] : ['edit', 'generate']
     safeSetStorage(MODE_ORDER_KEY, nextPrefs.modeOrder)
     if (!processing.value) {
@@ -208,10 +218,11 @@ function handleApplyImportMigration({ bundle, selectedSections, mode: importMode
     updateUploadMaxEdge(nextPrefs.uploadMaxEdge)
     resultViewerRef.value?.setDownloadOptions?.(nextPrefs.downloadOptions)
     apiSettingsRef.value?.setAdvancedOpen?.(nextPrefs.apiAdvancedOpen)
-    summaryParts.push('已应用界面与操作偏好')
+    summaryParts.push(t('migration.doneAppliedPrefs'))
   }
 
-  notify.success(summaryParts.length ? `迁移完成：${summaryParts.join('；')}` : '已完成导入')
+  const joiner = locale.value === 'en' ? '; ' : '；'
+  notify.success(summaryParts.length ? t('migration.donePrefix', { summary: summaryParts.join(joiner) }) : t('migration.doneFallback'))
   return true
 }
 const MODE_ORDER_KEY = 'image-processor-mode-order'
@@ -247,8 +258,8 @@ function startModeHold(item, event) {
       suppressModeClick = true
       modeOrder.value = [modeOrder.value[1], modeOrder.value[0]]
       safeSetStorage(MODE_ORDER_KEY, modeOrder.value[0] === 'generate' ? 'generate-first' : 'edit-first')
-      const firstLabel = modeOrder.value[0] === 'generate' ? '文生图' : '图生图'
-      notify.info(`已将「${firstLabel}」移至左侧`)
+      const firstLabel = modeOrder.value[0] === 'generate' ? t('common.modeGenerate') : t('common.modeEdit')
+      notify.info(t('header.modeSwapped', { mode: firstLabel }))
     }, MODE_HOLD_CHARGE_MS)
   }, MODE_HOLD_DELAY_MS)
 }
@@ -427,11 +438,11 @@ function reportCacheWriteFailure(res) {
   if (res.isQuotaExceeded) {
     if (!quotaWarned) {
       quotaWarned = true
-      notify.error('浏览器本地缓存空间已满，请点击右上角「本地缓存」导出并清空')
+      notify.error(t('cache.quotaFull'))
     }
   } else if (!quotaWarned) {
     quotaWarned = true
-    notify.warning(`本地缓存写入失败：${res.error || '浏览器限制了存储访问'}`)
+    notify.warning(t('cache.writeFailed', { error: res.error || t('cache.writeBlockedDefault') }))
   }
 }
 
@@ -576,7 +587,7 @@ async function toggleLocalCache() {
   if (next) {
     const avail = await checkLocalCacheAvailable()
     if (!avail.ok) {
-      notify.error(avail.error || '当前浏览器禁止使用本地缓存')
+      notify.error(avail.error || t('cache.browserDenied'))
       return
     }
     quotaWarned = false
@@ -585,7 +596,7 @@ async function toggleLocalCache() {
     await refreshOtherWorkspacesStats()
     const res = await persistAllToCache()
     if (res.ok) {
-      notify.success('已开启本地缓存，刷新网页不会丢失当前图片与记录')
+      notify.success(t('cache.enabled'))
     }
   } else {
     cacheEnabled.value = false
@@ -600,7 +611,7 @@ async function toggleLocalCache() {
     }
     dirtyCacheKeys.clear()
     cacheStats.value = await getLocalCacheStats()
-    notify.info('已关闭本地缓存（已有缓存未删除，可随时手动清空）')
+    notify.info(t('cache.disabled'))
   }
 }
 
@@ -641,9 +652,9 @@ async function handleExportArchive() {
       promptHistory: promptHistory.value,
     })
     downloadBlob(archive.blob, archive.filename)
-    notify.success(`已导出归档（含 ${archive.fileCount} 张图片与 CSV 表格）`)
+    notify.success(t('cache.archiveExported', { count: archive.fileCount }))
   } catch (e) {
-    notify.warning(e?.message || '导出归档失败')
+    notify.warning(e?.message || t('cache.archiveExportFailed'))
   } finally {
     exportingArchive.value = false
   }
@@ -652,12 +663,12 @@ async function handleExportArchive() {
 async function handleExportAndClearCache() {
   if (processing.value || exportingArchive.value) return
   const multiWsNote = workspaces.value.length > 1
-    ? '仅打包导出当前工作区（含处理记录 CSV、原图与成图），随后会清空当前页面与全部工作区的本地缓存。是否继续？'
-    : '将先打包下载归档 ZIP（含处理记录 CSV、原图与成图），随后清空当前页面内容与全部本地缓存。是否继续？'
+    ? t('cache.exportAndClearMsgMulti')
+    : t('cache.exportAndClearMsgSingle')
   const ok = await confirmDialog({
-    title: '导出并清空缓存',
+    title: t('cache.exportAndClearTitle'),
     message: multiWsNote,
-    confirmText: '导出并清空',
+    confirmText: t('cache.exportAndClearBtn'),
     danger: true,
   })
   if (!ok) return
@@ -672,9 +683,9 @@ async function handleExportAndClearCache() {
     })
     downloadBlob(archive.blob, archive.filename)
     await resetWorkspaceAndCache()
-    notify.success(`已导出归档（${archive.fileCount} 张图片）并清空全部缓存`)
+    notify.success(t('cache.exportedAndCleared', { count: archive.fileCount }))
   } catch (e) {
-    notify.warning(e?.message || '导出归档失败，未清空缓存')
+    notify.warning(e?.message || t('cache.exportFailedNotCleared'))
   } finally {
     exportingArchive.value = false
   }
@@ -683,17 +694,17 @@ async function handleExportAndClearCache() {
 async function handleClearAllCache() {
   if (processing.value) return
   const multiWsNote = workspaces.value.length > 1
-    ? '将清空当前页面内容，并删除当前浏览器中全部工作区缓存的原图、处理结果、请求记录与提示词历史。此操作不可撤销。'
-    : '将清空当前页面内容，并删除当前浏览器中缓存的全部原图、处理结果、请求记录与提示词历史。此操作不可撤销。'
+    ? t('cache.clearConfirmMsgMulti')
+    : t('cache.clearConfirmMsgSingle')
   const ok = await confirmDialog({
-    title: '清空全部本地缓存',
+    title: t('cache.clearConfirmTitle'),
     message: multiWsNote,
-    confirmText: '清空',
+    confirmText: t('common.clear'),
     danger: true,
   })
   if (!ok) return
   await resetWorkspaceAndCache()
-  notify.info('已清空当前内容与全部本地缓存')
+  notify.info(t('cache.clearedAll'))
 }
 
 async function hydrateWorkspaceFromCache(wsId, { isInitialLoad = false } = {}) {
@@ -873,12 +884,12 @@ async function hydrateWorkspaceFromCache(wsId, { isInitialLoad = false } = {}) {
     if (isInitialLoad) {
       const hasRestored = restoredInputs.length || restoredEdit.length || restoredGenerate.length || restoredLogs.length
       if (interruptedCount > 0) {
-        notify.warning(`已恢复本地缓存，其中 ${interruptedCount} 个未完成任务已标记为中断，可点击重试`)
+        notify.warning(t('cache.restoredWithInterrupted', { count: interruptedCount }))
       } else if (hasRestored) {
-        notify.info('已恢复上次的本地缓存')
+        notify.info(t('cache.restored'))
       }
     } else if (interruptedCount > 0) {
-      notify.warning(`该工作区有 ${interruptedCount} 个未完成任务已标记为中断，可点击重试`)
+      notify.warning(t('cache.workspaceInterrupted', { count: interruptedCount }))
     }
   } finally {
     restoringCache = false
@@ -899,7 +910,7 @@ async function restoreFromLocalCache() {
     if (!avail.ok) {
       cacheEnabled.value = false
       setLocalCacheEnabled(false)
-      notify.warning(avail.error || '当前环境无法访问本地缓存，已自动关闭')
+      notify.warning(avail.error || t('cache.autoDisabled'))
       return
     }
     await hydrateWorkspaceFromCache(activeWorkspaceId.value, { isInitialLoad: true })
@@ -935,9 +946,9 @@ async function switchWorkspace(nextId, { skipFlushCurrent = false, skipUnsavedCo
 
   if (!skipUnsavedConfirm && !cacheEnabled.value && hasAnyWorkspaceData.value) {
     const ok = await confirmDialog({
-      title: '切换工作区',
-      message: '本地缓存当前未开启，切换工作区将清空当前页面中未保存的图片与记录。是否继续？',
-      confirmText: '继续切换',
+      title: t('workspace.switchConfirmTitle'),
+      message: t('workspace.switchConfirmMsg'),
+      confirmText: t('workspace.switchConfirmBtn'),
       danger: true,
     })
     if (!ok) return false
@@ -971,22 +982,22 @@ async function handleCreateWorkspace() {
   if (processing.value || workspaceSwitching.value) return
   if (!cacheEnabled.value && hasAnyWorkspaceData.value) {
     const ok = await confirmDialog({
-      title: '新建工作区',
-      message: '本地缓存当前未开启，新建并切换工作区将清空当前页面中未保存的图片与记录。是否继续？',
-      confirmText: '继续新建',
+      title: t('workspace.createConfirmTitle'),
+      message: t('workspace.createConfirmMsg'),
+      confirmText: t('workspace.createConfirmBtn'),
       danger: true,
     })
     if (!ok) return
   }
   const rawName = await promptDialog({
-    title: '新建工作区',
-    placeholder: '例如：工作 / 爱好 / 电商主图',
-    confirmText: '创建',
+    title: t('workspace.createPromptTitle'),
+    placeholder: t('workspace.createPromptPlaceholder'),
+    confirmText: t('common.create'),
   })
   if (!rawName || !rawName.trim()) return
   const name = rawName.trim().slice(0, 24)
   if (workspaces.value.some(ws => ws.name === name)) {
-    notify.warning('工作区名称已存在')
+    notify.warning(t('workspace.existsWarning'))
     return
   }
   const newWs = {
@@ -997,7 +1008,7 @@ async function handleCreateWorkspace() {
   workspaces.value = [...workspaces.value, newWs]
   saveWorkspacesState(workspaces.value, activeWorkspaceId.value)
   await switchWorkspace(newWs.id, { skipUnsavedConfirm: true })
-  notify.success(`已创建并切换到「${name}」`)
+  notify.success(t('workspace.created', { name }))
 }
 
 async function handleRenameWorkspace(wsId) {
@@ -1005,31 +1016,32 @@ async function handleRenameWorkspace(wsId) {
   const target = workspaces.value.find(ws => ws.id === wsId)
   if (!target) return
   const rawName = await promptDialog({
-    title: '重命名工作区',
-    defaultValue: target.name,
-    placeholder: '输入新的工作区名称...',
-    confirmText: '保存',
+    title: t('workspace.renamePromptTitle'),
+    defaultValue: displayWorkspaceName(target.name),
+    placeholder: t('workspace.renamePromptPlaceholder'),
+    confirmText: t('common.save'),
   })
   if (!rawName || !rawName.trim()) return
   const name = rawName.trim().slice(0, 24)
-  if (name === target.name) return
+  if (name === target.name || name === displayWorkspaceName(target.name)) return
   if (workspaces.value.some(ws => ws.id !== wsId && ws.name === name)) {
-    notify.warning('工作区名称已存在')
+    notify.warning(t('workspace.existsWarning'))
     return
   }
   target.name = name
   saveWorkspacesState(workspaces.value, activeWorkspaceId.value)
-  notify.success(`已重命名为「${name}」`)
+  notify.success(t('workspace.renamed', { name }))
 }
 
 async function handleDeleteWorkspace(wsId) {
   if (processing.value || workspaceSwitching.value || workspaces.value.length <= 1) return
   const target = workspaces.value.find(ws => ws.id === wsId)
   if (!target) return
+  const displayName = displayWorkspaceName(target.name)
   const ok = await confirmDialog({
-    title: '删除工作区',
-    message: `确定删除工作区「${target.name}」及其缓存的原图、结果与记录？此操作不可撤销。`,
-    confirmText: '删除',
+    title: t('workspace.deleteConfirmTitle'),
+    message: t('workspace.deleteConfirmMsg', { name: displayName }),
+    confirmText: t('common.delete'),
     danger: true,
   })
   if (!ok) return
@@ -1063,7 +1075,7 @@ async function handleDeleteWorkspace(wsId) {
       otherWorkspacesStats.value = await getLocalCacheStats({ excludeWorkspaceId: activeWorkspaceId.value })
       cacheStats.value = await getLocalCacheStats()
     }
-    notify.info(`已删除工作区「${target.name}」`)
+    notify.info(t('workspace.deleted', { name: displayName }))
   } finally {
     workspaceSwitching.value = false
   }
@@ -1239,21 +1251,21 @@ function resolveCurrentImageOptions(targetMode, fallbackGenerationSize) {
 }
 
 const actionLabel = computed(() => {
-  if (processing.value) return mode.value === 'edit' ? '处理中...' : '生成中...'
+  if (processing.value) return mode.value === 'edit' ? t('progress.processingBtn') : t('progress.generating')
   const count = Math.min(20, Math.max(1, Math.round(Number(settings.value.generationCount) || 1)))
   if (isMultiRefEdit.value) {
-    return `多图参考生成 (${count} 张)`
+    return t('progress.multiRefBtn', { count })
   }
   if (mode.value === 'edit') {
     const imgCount = images.value.length
     if (imgCount > 0 && count > 1) {
       return imgCount === 1
-        ? `开始处理 (${count} 张)`
-        : `开始处理 (${imgCount}×${count} = ${imgCount * count} 张)`
+        ? t('progress.startProcessCount', { count })
+        : t('progress.startProcessMatrix', { images: imgCount, count, total: imgCount * count })
     }
-    return `开始处理 (${imgCount} 张图片)`
+    return t('progress.startProcessImages', { count: imgCount })
   }
-  return `开始生成 (${count} 张图片)`
+  return t('progress.startGenerate', { count })
 })
 
 function switchMode(nextMode) {
@@ -1276,7 +1288,7 @@ function removeImage(id) {
   const removed = images.value[idx]
   images.value = images.value.filter(i => i.id !== id)
   markCacheDirty('inputs')
-  registerUndoToast(`已移除「${removed.name}」`, [removed], () => {
+  registerUndoToast(t('gallery.removedUndo', { name: removed.name }), [removed], () => {
     const next = [...images.value]
     if (!next.some(i => i.id === removed.id)) {
       next.splice(Math.min(idx, next.length), 0, removed)
@@ -1291,7 +1303,7 @@ function clearImages() {
   const snapshot = [...images.value]
   images.value = []
   markCacheDirty('inputs')
-  registerUndoToast(`已清空 ${snapshot.length} 张待处理图片`, snapshot, () => {
+  registerUndoToast(t('gallery.clearedUndo', { count: snapshot.length }), snapshot, () => {
     const existingIds = new Set(images.value.map(i => i.id))
     const merged = [...snapshot.filter(i => !existingIds.has(i.id)), ...images.value]
     images.value = merged
@@ -1315,7 +1327,7 @@ function updateImagePrompt({ id, customPrompt }) {
   if (!target) return
   target.customPrompt = customPrompt
   markCacheDirty('inputs')
-  notify.success(customPrompt ? `已保存「${target.name}」的独立提示词` : `已恢复「${target.name}」使用全局提示词`)
+  notify.success(customPrompt ? t('gallery.customPromptSaved', { name: target.name }) : t('gallery.customPromptCleared', { name: target.name }))
 }
 
 function updateImageMask({ id, maskBlob, customPrompt, maskKeepRatio }) {
@@ -1330,34 +1342,34 @@ function updateImageMask({ id, maskBlob, customPrompt, maskKeepRatio }) {
   savedBlobKeys.delete(maskKey)
   if (!maskBlob) needsBlobPrune = true
   markCacheDirty('inputs')
-  notify.success(maskBlob ? `已保存「${target.name}」的局部涂抹区域` : `已清除「${target.name}」的局部涂抹`)
+  notify.success(maskBlob ? t('gallery.maskSaved', { name: target.name }) : t('gallery.maskCleared', { name: target.name }))
 }
 
 function updateEditBatchMode(nextMode) {
   const resolved = nextMode === 'multi' ? 'multi' : 'each'
   settings.value.editBatchMode = resolved
   if (resolved === 'multi' && images.value.some(img => Boolean(img.maskBlob))) {
-    notify.info('多图参考模式暂不使用单图局部涂抹，将按整图发送')
+    notify.info(t('gallery.multiRefMaskNotice'))
   }
 }
 
 function validateBeforeRun(requireImagesOrPrompt = true) {
   const isLocalEndpoint = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/|$)/i.test(settings.value.baseUrl || '')
   if (!settings.value.apiKey && !isLocalEndpoint) {
-    notify.warning('请先在 API 设置 → 管理中填写 API Key')
+    notify.warning(t('validation.missingApiKey'))
     return false
   }
   if (!settings.value.model) {
-    notify.warning('请先获取或添加模型')
+    notify.warning(t('validation.missingModel'))
     return false
   }
   if (!requireImagesOrPrompt) return true
   if (mode.value === 'edit' && !images.value.length) {
-    notify.warning('请先上传图片')
+    notify.warning(t('validation.missingImages'))
     return false
   }
   if (!Number.isInteger(settings.value.generationCount) || settings.value.generationCount < 1 || settings.value.generationCount > 20) {
-    notify.warning('生成数量需为 1-20 之间的整数')
+    notify.warning(t('validation.invalidCount'))
     return false
   }
   return true
@@ -1396,14 +1408,14 @@ function handleReuseParams(item) {
   if (processing.value) return
   const task = item?.task
   if (!task || typeof task !== 'object') {
-    notify.warning('该图片没有可复用的参数记录')
+    notify.warning(t('result.noReusableParams'))
     return
   }
 
   const parts = []
   if (task.userPrompt) {
     promptRef.value?.setUserPrompt?.(task.userPrompt)
-    parts.push('提示词')
+    parts.push(t('result.reusePartPrompt'))
   }
 
   let modelNote = ''
@@ -1420,9 +1432,9 @@ function handleReuseParams(item) {
       settings.value.model = modelEntry.id
       settings.value.apiMode = task.apiMode || (modelEntry.apiMode === 'chat' ? 'chat' : 'images')
       modelNote = modelEntry.name || modelEntry.id
-      parts.push('模型')
+      parts.push(t('result.reusePartModel'))
     } else {
-      modelNote = `${task.modelName || task.model}（未找到，已保留当前模型）`
+      modelNote = t('result.reuseModelMissing', { name: task.modelName || task.model })
     }
   }
 
@@ -1444,13 +1456,15 @@ function handleReuseParams(item) {
     for (const k of keys) {
       if (snap[k] !== undefined) settings.value[k] = snap[k]
     }
-    parts.push('参数')
+    parts.push(t('result.reusePartParams'))
   }
 
   if (parts.length) {
-    notify.success(`已复用${parts.join('、')}${modelNote ? `（${modelNote}）` : ''}`)
+    const partJoiner = locale.value === 'en' ? ', ' : '、'
+    const noteText = modelNote ? (locale.value === 'en' ? ` (${modelNote})` : `（${modelNote}）`) : ''
+    notify.success(t('result.reusedParams', { parts: parts.join(partJoiner), note: noteText }))
   } else {
-    notify.info('未找到可复用的参数字段')
+    notify.info(t('result.noReusableFields'))
   }
 }
 
@@ -1460,7 +1474,7 @@ async function startProcessing() {
   const prompts = promptRef.value?.prompts || { systemPrompt: '', userPrompt: '' }
 
   if (mode.value === 'generate' && !prompts.userPrompt?.trim()) {
-    notify.warning('请填写文生图提示词')
+    notify.warning(t('validation.missingGeneratePrompt'))
     return
   }
 
@@ -1473,8 +1487,8 @@ async function startProcessing() {
         ? Array.from({ length: settings.value.generationCount }, (_, index) => ({
             id: `multi-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
             name: settings.value.generationCount > 1
-              ? `多图参考-${String(index + 1).padStart(2, '0')}`
-              : `多图参考 (${images.value.length}张)`,
+              ? t('progress.multiRefTaskIndexed', { index: String(index + 1).padStart(2, '0') })
+              : t('progress.multiRefTaskSingle', { count: images.value.length }),
             mode: 'edit',
             previewUrl: images.value[0]?.previewUrl || '',
             referenceImages: images.value.map(img => ({
@@ -1507,7 +1521,7 @@ async function startProcessing() {
           }))
     : Array.from({ length: settings.value.generationCount }, (_, index) => ({
         id: `generate-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
-        name: `生成图-${String(index + 1).padStart(2, '0')}`,
+        name: t('progress.generatedTaskName', { index: String(index + 1).padStart(2, '0') }),
         mode: 'generate',
         systemPrompt: prompts.systemPrompt,
         userPrompt: prompts.userPrompt,
@@ -1617,7 +1631,7 @@ function clearResults() {
   if (!snapshot.length) return
   resultsByMode.value[targetMode] = []
   markCacheDirty(targetKey)
-  registerUndoToast(`已清空 ${snapshot.length} 条结果`, snapshot, () => {
+  registerUndoToast(t('result.clearedResultsUndo', { count: snapshot.length }), snapshot, () => {
     const current = resultsByMode.value[targetMode]
     const existingIds = new Set(current.map(r => r.id))
     resultsByMode.value[targetMode] = [...snapshot.filter(r => !existingIds.has(r.id)), ...current]
@@ -1635,7 +1649,7 @@ function removeResult(targetResult) {
   const removed = current[idx]
   resultsByMode.value[targetMode] = current.filter(r => r.id !== targetResult.id)
   markCacheDirty(targetKey)
-  registerUndoToast(`已移除「${removed.name}」`, [removed], () => {
+  registerUndoToast(t('gallery.removedUndo', { name: removed.name }), [removed], () => {
     const list = [...resultsByMode.value[targetMode]]
     if (!list.some(r => r.id === removed.id)) {
       list.splice(Math.min(idx, list.length), 0, removed)
@@ -1657,7 +1671,7 @@ function removeResults(targetResults) {
   if (!removed.length) return
   resultsByMode.value[targetMode] = current.filter(r => !idSet.has(r.id) || r.retrying)
   markCacheDirty(targetKey)
-  registerUndoToast(`已移除 ${removed.length} 条结果`, removed, () => {
+  registerUndoToast(t('result.removedResultsUndo', { count: removed.length }), removed, () => {
     const list = resultsByMode.value[targetMode]
     const existingIds = new Set(list.map(r => r.id))
     const merged = []
@@ -1687,7 +1701,7 @@ function clearFailedResults() {
   if (!removed.length) return
   resultsByMode.value[targetMode] = current.filter(r => r.success || r.retrying)
   markCacheDirty(targetKey)
-  registerUndoToast(`已清除 ${removed.length} 条失败记录`, removed, () => {
+  registerUndoToast(t('result.clearedFailedUndo', { count: removed.length }), removed, () => {
     const list = resultsByMode.value[targetMode]
     const existingIds = new Set(list.map(r => r.id))
     const merged = []
@@ -1716,14 +1730,14 @@ function handleRetry(targetResult) {
   if (!validateBeforeRun(false)) return
   const task = resolveTaskForResult(targetResult)
   if (!task) {
-    notify.warning('找不到原任务数据，无法重试')
+    notify.warning(t('result.noTaskDataRetry'))
     return
   }
 
   const sourceId = task.id
   const replaceInPlace = !targetResult.success
   const targetId = replaceInPlace ? targetResult.id : `${sourceId}_retry_${Date.now()}`
-  const displayName = replaceInPlace ? targetResult.name : `${task.name} (重试)`
+  const displayName = replaceInPlace ? targetResult.name : t('progress.retryNameSuffix', { name: task.name })
 
   const runMode = targetResult.task?.mode === 'generate'
     ? 'generate'
@@ -1739,7 +1753,7 @@ function handleRetry(targetResult) {
         ...modeResults[idx],
         success: false,
         retrying: true,
-        error: '请求中...',
+        error: t('common.requesting'),
       }
     }
   } else {
@@ -1751,7 +1765,7 @@ function handleRetry(targetResult) {
       name: displayName,
       success: false,
       retrying: true,
-      error: '请求中...',
+      error: t('common.requesting'),
     })
   }
   markCacheDirty(resultCacheKey)
@@ -1807,7 +1821,7 @@ function handleRetry(targetResult) {
     const list = resultsByMode.value[runMode]
     const idx = list.findIndex(r => r.id === targetId)
     if (idx >= 0) {
-      list[idx] = { ...list[idx], retrying: false, error: e?.message || '重试失败' }
+      list[idx] = { ...list[idx], retrying: false, error: e?.message || t('result.retryFailedFallback') }
       markCacheDirty(resultCacheKey)
     }
   })
@@ -1828,7 +1842,7 @@ async function handleRetryAllFailed() {
     if (item.success || item.retrying) continue
     const task = resolveTaskForResult(item)
     if (!task) continue
-    modeResults[i] = { ...item, retrying: true, error: '请求中...' }
+    modeResults[i] = { ...item, retrying: true, error: t('common.requesting') }
     entries.push({
       resultId: item.id,
       displayName: item.name,
@@ -1888,7 +1902,7 @@ async function handleRetryAllFailed() {
     for (const entry of entries) {
       const idx = list.findIndex(r => r.id === entry.resultId)
       if (idx >= 0 && list[idx].retrying) {
-        list[idx] = { ...list[idx], retrying: false, error: '重试已中断' }
+        list[idx] = { ...list[idx], retrying: false, error: t('result.retryInterrupted') }
         changed = true
       }
     }
@@ -1913,7 +1927,7 @@ async function handleUseAsInput(result) {
       blob = await res.blob()
       if (blob.type && blob.type.startsWith('image/')) mimeType = blob.type
     } else {
-      notify.warning('该结果没有可用的图片数据')
+      notify.warning(t('result.noImageData'))
       return
     }
 
@@ -1923,12 +1937,12 @@ async function handleUseAsInput(result) {
 
     if (mode.value === 'generate' && !processing.value) {
       switchMode('edit')
-      notify.success(`已将「${inputName}」加入待处理队列，并切换为图生图模式`)
+      notify.success(t('result.sentBackToEdit', { name: inputName }))
     } else {
-      notify.success(`已将「${inputName}」加入待处理队列`)
+      notify.success(t('result.sentBack', { name: inputName }))
     }
   } catch (e) {
-    notify.error(`送回待处理区失败：${e?.message || '远程图片可能受跨域限制'}`)
+    notify.error(t('result.sendBackFailed', { error: e?.message || t('result.sendBackCorsFallback') }))
   }
 }
 
@@ -1978,7 +1992,7 @@ async function onGlobalDrop(e) {
 
   const files = Array.from(e.dataTransfer?.files || []).filter(f => f.type.startsWith('image/'))
   if (!files.length) {
-    notify.warning('未检测到图片文件，支持 PNG / JPG / WebP / GIF')
+    notify.warning(t('uploader.noImageDetected'))
     return
   }
 
@@ -1992,16 +2006,16 @@ async function onGlobalDrop(e) {
 
     if (uploaded.length) {
       addImages(uploaded)
-      const resizeNote = compressedCount > 0 ? `（${compressedCount} 张已自动缩边）` : ''
+      const resizeNote = compressedCount > 0 ? t('uploader.resizeNote', { count: compressedCount }) : ''
       if (mode.value === 'generate' && !processing.value) {
         switchMode('edit')
-        notify.success(`已拖入 ${uploaded.length} 张图片${resizeNote}，并切换为图生图模式`)
+        notify.success(t('uploader.droppedToEdit', { count: uploaded.length, resizeNote }))
       } else {
-        notify.success(`已拖入 ${uploaded.length} 张图片${resizeNote}`)
+        notify.success(t('uploader.dropped', { count: uploaded.length, resizeNote }))
       }
     }
     if (failedCount > 0) {
-      notify.warning(`${failedCount} 张图片读取失败，已自动跳过`)
+      notify.warning(t('uploader.readFailedSkipped', { count: failedCount }))
     }
   } finally {
     globalUploadProgress.value = null
@@ -2037,7 +2051,7 @@ async function onGlobalPaste(e) {
     const ext = getExtFromMime(file.type || 'image/png')
     const rawName = file.name && file.name !== 'image.png'
       ? file.name
-      : `粘贴图片-${stamp}${imageItems.length > 1 ? `-${i + 1}` : ''}.${ext}`
+      : `${t('uploader.pastedPrefix')}-${stamp}${imageItems.length > 1 ? `-${i + 1}` : ''}.${ext}`
     const namedFile = rawName === file.name ? file : new File([file], rawName, { type: file.type || 'image/png' })
     namedFiles.push(namedFile)
   }
@@ -2053,16 +2067,16 @@ async function onGlobalPaste(e) {
 
     if (uploaded.length) {
       addImages(uploaded)
-      const resizeNote = compressedCount > 0 ? `（${compressedCount} 张已自动缩边）` : ''
+      const resizeNote = compressedCount > 0 ? t('uploader.resizeNote', { count: compressedCount }) : ''
       if (mode.value === 'generate' && !processing.value) {
         switchMode('edit')
-        notify.success(`已从剪贴板粘贴 ${uploaded.length} 张图片${resizeNote}，并切换为图生图模式`)
+        notify.success(t('uploader.pastedToEdit', { count: uploaded.length, resizeNote }))
       } else {
-        notify.success(`已从剪贴板粘贴 ${uploaded.length} 张图片${resizeNote}`)
+        notify.success(t('uploader.pasted', { count: uploaded.length, resizeNote }))
       }
     }
     if (failedCount > 0) {
-      notify.warning(`${failedCount} 张粘贴图片读取失败，已自动跳过`)
+      notify.warning(t('uploader.pastedReadFailedSkipped', { count: failedCount }))
     }
   } finally {
     globalUploadProgress.value = null
@@ -2101,7 +2115,7 @@ function handleTabMessage(event) {
   if (data.workspaceId === activeWorkspaceId.value && (cacheEnabled.value || data.cacheEnabled)) {
     if (!multiTabWarnedWs.has(data.workspaceId)) {
       multiTabWarnedWs.add(data.workspaceId)
-      notify.warning('检测到其他标签页也在使用当前工作区，为防本地缓存互相覆盖，建议切换不同工作区或仅保留一个标签页')
+      notify.warning(t('workspace.multiTabWarning'))
     }
   }
 }
@@ -2111,7 +2125,7 @@ function onWorkspacesStorageChange(e) {
   const synced = loadWorkspacesState()
   workspaces.value = synced.workspaces
   if (!synced.workspaces.some(ws => ws.id === activeWorkspaceId.value)) {
-    notify.warning('当前工作区已在其他标签页被删除，建议切换到其他工作区')
+    notify.warning(t('workspace.deletedElsewhereWarning'))
   }
 }
 
@@ -2186,7 +2200,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="brand-text">
             <h1>ai-img-lite <span class="version-pill">v2.3</span></h1>
-            <span class="subtitle">批量 AI 图片处理与创作工具</span>
+            <span class="subtitle">{{ t('header.subtitle') }}</span>
           </div>
         </div>
 
@@ -2195,7 +2209,7 @@ onBeforeUnmount(() => {
           tag="div"
           class="header-mode-switch"
           role="tablist"
-          aria-label="创作模式"
+          :aria-label="t('header.modeGroupAria')"
         >
           <button
             v-for="item in modeOrder"
@@ -2205,7 +2219,7 @@ onBeforeUnmount(() => {
             :disabled="processing"
             role="tab"
             :aria-selected="mode === item"
-            title="点击切换模式；长按可调换左右顺序"
+            :title="t('header.modeSwitchTitle')"
             @pointerdown="startModeHold(item, $event)"
             @pointerup="cancelModeHold"
             @pointerleave="cancelModeHold"
@@ -2219,7 +2233,7 @@ onBeforeUnmount(() => {
             <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z" />
             </svg>
-            <span>{{ item === 'edit' ? '图生图' : '文生图' }}</span>
+            <span>{{ item === 'edit' ? t('common.modeEditShort') : t('common.modeGenerateShort') }}</span>
           </button>
         </TransitionGroup>
 
@@ -2249,11 +2263,19 @@ onBeforeUnmount(() => {
             @clear-cache="handleClearAllCache"
           />
           <button
+            class="btn-lang"
+            type="button"
+            data-testid="lang-toggle"
+            @click="toggleLocale"
+            :title="t('header.langSwitchTitle')"
+            :aria-label="t('header.langSwitchAria')"
+          >{{ t('header.langSwitchLabel') }}</button>
+          <button
             class="btn-theme"
             type="button"
             @click="toggleDarkMode"
-            :title="darkMode ? '切换浅色模式' : '切换暗色模式'"
-            :aria-label="darkMode ? '切换浅色模式' : '切换暗色模式'"
+            :title="darkMode ? t('header.themeToLight') : t('header.themeToDark')"
+            :aria-label="darkMode ? t('header.themeToLight') : t('header.themeToDark')"
           >
             <svg v-if="darkMode" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="4" />
@@ -2266,13 +2288,13 @@ onBeforeUnmount(() => {
           <div
             class="header-count-control"
             role="group"
-            aria-label="生成数量"
+            :aria-label="t('header.countGroupAria')"
           >
-            <span class="header-count-label">数量</span>
+            <span class="header-count-label">{{ t('header.countLabel') }}</span>
             <div class="header-count-stepper">
               <button
                 type="button"
-                aria-label="减少生成数量"
+                :aria-label="t('header.countDecreaseAria')"
                 :disabled="processing || settings.generationCount <= 1"
                 @click="settings.generationCount = Math.max(1, (Number(settings.generationCount) || 1) - 1)"
               >−</button>
@@ -2282,14 +2304,14 @@ onBeforeUnmount(() => {
                 min="1"
                 max="20"
                 step="1"
-                aria-label="生成数量"
+                :aria-label="t('header.countGroupAria')"
                 :disabled="processing"
                 @change="clampGenerationCount"
                 @blur="clampGenerationCount"
               />
               <button
                 type="button"
-                aria-label="增加生成数量"
+                :aria-label="t('header.countIncreaseAria')"
                 :disabled="processing || settings.generationCount >= 20"
                 @click="settings.generationCount = Math.min(20, (Number(settings.generationCount) || 1) + 1)"
               >+</button>
@@ -2384,7 +2406,7 @@ onBeforeUnmount(() => {
         href="https://github.com/xc0cc/ai-img-lite"
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="在 GitHub 查看源码"
+        :aria-label="t('header.githubAria')"
       >
         <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
@@ -2402,8 +2424,8 @@ onBeforeUnmount(() => {
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
         </div>
-        <p class="global-drop-title">松开即可添加到待处理队列</p>
-        <p class="global-drop-sub">支持批量 PNG / JPG / WebP / GIF，自动按当前缩边设置载入</p>
+        <p class="global-drop-title">{{ t('header.globalDropTitle') }}</p>
+        <p class="global-drop-sub">{{ t('header.globalDropSub') }}</p>
       </div>
     </div>
 
@@ -2678,6 +2700,29 @@ html.theme-switching *::after {
   align-items: center;
   gap: 10px;
   margin-left: auto;
+}
+.btn-lang {
+  min-width: 38px;
+  height: 38px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.btn-lang:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.22);
 }
 .btn-theme {
   width: 38px;

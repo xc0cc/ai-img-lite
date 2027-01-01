@@ -1,4 +1,5 @@
 import { buildDownloadFilename, getExtFromMime } from './image.js'
+import { t } from '../i18n/index.js'
 
 export const DOWNLOAD_FORMATS = ['original', 'image/jpeg', 'image/webp', 'image/png']
 export const DOWNLOAD_QUALITIES = [0.95, 0.9, 0.8, 0.7]
@@ -169,7 +170,7 @@ export function formatExportPrefix(template, context = {}) {
   const pad = n => String(n).padStart(2, '0')
   const dateStr = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`
   const timeStr = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-  const modeStr = context.mode === 'generate' ? '文生图' : '图生图'
+  const modeStr = context.mode === 'generate' ? t('common.modeGenerateShort') : t('common.modeEditShort')
   const indexStr = context.index != null ? String(context.index).padStart(2, '0') : ''
 
   return raw

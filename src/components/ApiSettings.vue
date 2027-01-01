@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { confirmDialog, notify } from '../composables/useFeedback.js'
+import { isCancelError, t } from '../i18n/index.js'
 import { normalizeApiBaseUrl, probeModelApiModes, sanitizeErrorBody, testApiConnection } from '../utils/api.js'
 import { API_SETTING_DEFAULTS, DEFAULT_RETRY_RULES, isValidHttpUrl, normalizeRetryRules, REQUEST_TIMEOUT_OPTIONS, RETRY_RULE_OPTIONS } from '../utils/apiCatalog.js'
 
@@ -94,13 +95,13 @@ async function runModelProbe(provider, model) {
     return
   }
   if (!provider.url?.trim() || !isValidHttpUrl(provider.url.trim())) {
-    notify.warning('请先填写有效的 HTTP/HTTPS Base URL')
+    notify.warning(t('api.invalidUrl'))
     return
   }
   const ok = await confirmDialog({
-    title: '探测模型接口与速度',
-    message: `将向「${model.name || model.id}」并发发送 1 次 Images 和 1 次 Chat 最小生图请求，用于判断支持哪种接口及响应速度。此操作会按服务商价格消耗 1–2 次生图调用，约需 5–20 秒。是否继续？`,
-    confirmText: '开始探测',
+    title: t('api.probeConfirmTitle'),
+    message: t('api.probeConfirmMsg', { name: model.name || model.id }),
+    confirmText: t('api.probeConfirmBtn'),
   })
   if (!ok) return
 
@@ -117,14 +118,14 @@ async function runModelProbe(provider, model) {
     probeResultsMap[key] = res
     if (res.recommendedMode) {
       const label = res.recommendedMode === 'chat' ? 'Chat' : 'Images'
-      notify.success(`探测完成：推荐 ${label} 接口`)
+      notify.success(t('api.probeDone', { mode: label }))
     } else {
-      notify.warning('探测完成：两个接口均未成功出图')
+      notify.warning(t('api.probeNone'))
     }
   } catch (err) {
     if (probeAbort !== controller) return
-    if (err?.message === '已取消') return
-    notify.error(sanitizeErrorBody(`探测失败：${err?.message || '未知错误'}`, provider.apiKey))
+    if (isCancelError(err)) return
+    notify.error(sanitizeErrorBody(t('api.probeFailed', { error: err?.message || t('common.unknownError') }), provider.apiKey))
   } finally {
     if (probeAbort === controller) {
       probeAbort = null
@@ -137,7 +138,7 @@ function applyRecommendedApiMode(provider, model, nextMode) {
   if (!provider || !model || (nextMode !== 'images' && nextMode !== 'chat')) return
   model.apiMode = nextMode
   onModelApiModeChange(provider, model)
-  notify.success(`已将「${model.name || model.id}」切换为 ${nextMode === 'chat' ? 'Chat' : 'Images'} 接口`)
+  notify.success(t('api.switchedMode', { name: model.name || model.id, mode: nextMode === 'chat' ? 'Chat' : 'Images' }))
 }
 
 const providerDraft = reactive({ name: '', url: '', apiKey: '' })
@@ -338,11 +339,11 @@ function setAsActive(provider) {
 }
 
 function syncProvider(provider) {
-  provider.name = provider.name.trim() || '未命名服务'
+  provider.name = provider.name.trim() || t('common.untitledService')
   const nextUrl = String(provider.url || '').trim().replace(/\/+$/, '')
   if (!nextUrl || !isValidHttpUrl(nextUrl)) {
     const fallbackUrl = validUrlBackup.get(provider.id) || ''
-    notify.warning('请输入有效的 HTTP/HTTPS Base URL，例如 https://api.example.com')
+    notify.warning(t('api.invalidUrlExample'))
     if (fallbackUrl) {
       provider.url = fallbackUrl
       if (provider.id === props.settings.activeProviderId) {
@@ -367,11 +368,11 @@ function syncProviderKey(provider) {
 function addProvider() {
   const url = providerDraft.url.trim().replace(/\/+$/, '')
   if (!url) {
-    notify.warning('请填写 Base URL')
+    notify.warning(t('api.enterBaseUrl'))
     return
   }
   if (!isValidHttpUrl(url)) {
-    notify.warning('请输入有效的 HTTP/HTTPS Base URL，例如 https://api.example.com')
+    notify.warning(t('api.invalidUrlExample'))
     return
   }
   const name = providerDraft.name.trim() || new URL(url).hostname
@@ -395,18 +396,18 @@ function addProvider() {
   rightPanelView.value = 'detail'
   fetchStatus.value = { type: '', text: '' }
   testStatus.value = { type: '', text: '' }
-  notify.success(`已添加服务「${name}」`)
+  notify.success(t('api.addedService', { name }))
 }
 
 async function deleteProvider(provider) {
   if (props.settings.providers.length <= 1) {
-    notify.warning('至少保留一个 Base URL')
+    notify.warning(t('api.keepOneService'))
     return
   }
   const ok = await confirmDialog({
-    title: '删除服务商',
-    message: `确定删除「${provider.name}」及其模型列表？`,
-    confirmText: '删除',
+    title: t('api.deleteServiceTitle'),
+    message: t('api.deleteServiceMsg', { name: provider.name }),
+    confirmText: t('common.delete'),
     danger: true,
   })
   if (!ok) return
@@ -423,7 +424,7 @@ async function deleteProvider(provider) {
   }
   fetchStatus.value = { type: '', text: '' }
   testStatus.value = { type: '', text: '' }
-  notify.info(`已删除服务「${deletedName}」`)
+  notify.info(t('api.deletedService', { name: deletedName }))
 }
 
 function hasModel(provider, id) {
@@ -456,7 +457,7 @@ function addModel() {
   if (!provider) return
   const id = modelDraft.id.trim()
   if (!id) {
-    notify.warning('请填写模型 ID')
+    notify.warning(t('api.enterModelId'))
     return
   }
   const existing = provider.models.find(model => model.id === id)
@@ -466,7 +467,7 @@ function addModel() {
       props.settings.model = existing.id
       syncActiveModelSettings(provider)
     }
-    notify.info('该模型已存在，已设为默认')
+    notify.info(t('api.modelExistsSetDefault'))
   } else {
     addModelToProvider(provider, id, modelDraft.name, modelDraft.apiMode)
     provider.selectedModelId = id
@@ -571,7 +572,7 @@ async function fetchModels() {
   const provider = editingProvider.value
   if (!provider) return
   if (!provider.url?.trim() || !isValidHttpUrl(provider.url.trim())) {
-    fetchStatus.value = { type: 'error', text: '请先填写有效的 HTTP/HTTPS Base URL' }
+    fetchStatus.value = { type: 'error', text: t('api.invalidUrl') }
     return
   }
   syncProvider(provider)
@@ -587,7 +588,7 @@ async function fetchModels() {
 
   const baseUrl = normalizeApiBaseUrl(provider.url)
   fetchingModels.value = true
-  fetchStatus.value = { type: 'loading', text: '正在获取远端模型列表...' }
+  fetchStatus.value = { type: 'loading', text: t('api.fetchingModels') }
   try {
     const headers = provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}
     const response = await fetch(`${baseUrl}/v1/models`, { headers, signal: controller.signal })
@@ -599,22 +600,22 @@ async function fetchModels() {
     const items = Array.isArray(payload?.data) ? payload.data : (Array.isArray(payload) ? payload : [])
     const ids = [...new Set(items.map(item => String(item?.id || item || '').trim()).filter(Boolean))]
     if (!ids.length) {
-      throw new Error('接口未返回模型列表')
+      throw new Error(t('api.noModelsReturned'))
     }
     if (fetchAbort !== controller || editingProvider.value?.id !== requestProviderId) return
     remoteModelsMap[requestProviderId] = ids
     fetchStatus.value = {
       type: 'success',
-      text: `获取到 ${ids.length} 个模型`,
+      text: t('api.fetchedModels', { count: ids.length }),
     }
   } catch (error) {
     if (fetchAbort !== controller) return
     if (timedOut) {
-      fetchStatus.value = { type: 'error', text: '获取失败：请求超时（15 秒）' }
+      fetchStatus.value = { type: 'error', text: t('api.fetchTimeout') }
     } else if (error?.name === 'AbortError') {
       return
     } else {
-      fetchStatus.value = { type: 'error', text: sanitizeErrorBody(`获取失败：${error.message}`, provider.apiKey) }
+      fetchStatus.value = { type: 'error', text: sanitizeErrorBody(t('api.fetchFailed', { error: error.message }), provider.apiKey) }
     }
   } finally {
     clearTimeout(timer)
@@ -629,7 +630,7 @@ async function runConnectionTest() {
   const provider = editingProvider.value
   if (!provider) return
   if (!provider.url?.trim() || !isValidHttpUrl(provider.url.trim())) {
-    testStatus.value = { type: 'error', text: '请先填写有效的 HTTP/HTTPS Base URL' }
+    testStatus.value = { type: 'error', text: t('api.invalidUrl') }
     return
   }
   syncProvider(provider)
@@ -638,7 +639,7 @@ async function runConnectionTest() {
   const requestProviderId = provider.id
   testAbort = controller
   testingConnection.value = true
-  testStatus.value = { type: 'loading', text: '正在测试连接...' }
+  testStatus.value = { type: 'loading', text: t('api.testingConn') }
 
   try {
     const res = await testApiConnection(provider.url, provider.apiKey, controller.signal, 15000)
@@ -649,8 +650,8 @@ async function runConnectionTest() {
     }
   } catch (err) {
     if (testAbort !== controller) return
-    if (err?.message === '已取消') return
-    testStatus.value = { type: 'error', text: sanitizeErrorBody(`测试失败：${err?.message || '未知错误'}`, provider.apiKey) }
+    if (isCancelError(err)) return
+    testStatus.value = { type: 'error', text: sanitizeErrorBody(t('api.testFailed', { error: err?.message || t('common.unknownError') }), provider.apiKey) }
   } finally {
     if (testAbort === controller) {
       testAbort = null
@@ -666,7 +667,7 @@ function resetSettings() {
   props.settings.timeoutSec = API_SETTING_DEFAULTS.timeoutSec
   props.settings.concurrency = API_SETTING_DEFAULTS.concurrency
   showTimeoutPopover.value = false
-  notify.info('已恢复默认请求设置')
+  notify.info(t('api.settingsReset'))
 }
 
 function onKeydown(e) {
@@ -703,16 +704,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="panel">
     <div class="panel-heading-row">
-      <h2>API 设置</h2>
+      <h2>{{ t('api.heading') }}</h2>
       <div class="heading-actions">
-        <button class="text-action" type="button" @click="openCatalog()">管理</button>
+        <button class="text-action" type="button" @click="openCatalog()">{{ t('common.manage') }}</button>
         <button
           class="collapse-trigger"
           type="button"
           :aria-expanded="advancedOpen"
           @click="toggleAdvanced"
         >
-          <span>{{ advancedOpen ? '收起' : '高级' }}</span>
+          <span>{{ advancedOpen ? t('api.advancedOpen') : t('api.advancedClosed') }}</span>
           <svg
             class="collapse-chevron"
             :class="{ open: advancedOpen }"
@@ -734,7 +735,7 @@ onBeforeUnmount(() => {
 
     <!-- 主界面极简：只选服务商与已添加的模型 -->
     <div class="form-group">
-      <label>服务商</label>
+      <label>{{ t('api.providerLabel') }}</label>
       <select v-model="settings.activeProviderId" @change="onProviderChange">
         <option v-for="provider in settings.providers" :key="provider.id" :value="provider.id">
           {{ provider.name }}
@@ -747,37 +748,37 @@ onBeforeUnmount(() => {
         @click="openCatalog(settings.activeProviderId)"
       >
         <span class="status-dot warn"></span>
-        <span>未配置 API Key，点击前往管理填写</span>
+        <span>{{ t('api.missingKeyNotice') }}</span>
       </button>
       <span v-if="usesHttpBaseUrl" class="form-hint form-warning">
-        生产环境默认只允许 HTTPS API；HTTP 地址需配置 CSP_CONNECT_SRC。
+        {{ t('api.httpsNotice') }}
       </span>
     </div>
 
     <div class="form-group" :class="{ 'no-bottom-gap': !advancedOpen }">
-      <label>模型</label>
+      <label>{{ t('api.modelLabel') }}</label>
       <select v-if="currentModels.length" v-model="settings.model" @change="onModelChange">
         <option v-for="model in currentModels" :key="model.id" :value="model.id">
           {{ displayModel(model) }}
         </option>
       </select>
       <button v-else class="empty-model" type="button" @click="openCatalog(settings.activeProviderId)">
-        暂无模型，点击前往管理添加
+        {{ t('api.noModels') }}
       </button>
     </div>
 
     <!-- 高级与请求设置 -->
     <div v-show="advancedOpen" class="settings-section advanced-section">
       <div class="section-title">
-        <span>请求设置</span>
-        <button class="text-action" type="button" @click="resetSettings">恢复默认</button>
+        <span>{{ t('api.requestSettings') }}</span>
+        <button class="text-action" type="button" @click="resetSettings">{{ t('common.reset') }}</button>
       </div>
 
       <div class="form-group switch-form-group">
         <div class="switch-row">
           <span class="switch-label-text">
-            <span>异常自动重试</span>
-            <span class="help-tip" title="默认自动重试 429 限流、500/502-504 服务波动、超时/网络错误及返回无图；可点击右侧齿轮自定义条件，关闭总开关后全部不重试">?</span>
+            <span>{{ t('api.autoRetry') }}</span>
+            <span class="help-tip" :title="t('api.autoRetryTip')">?</span>
             <button
               ref="timeoutTriggerRef"
               type="button"
@@ -785,8 +786,8 @@ onBeforeUnmount(() => {
               :class="{ active: showTimeoutPopover, 'is-custom': hasCustomRetrySettings }"
               :aria-expanded="showTimeoutPopover"
               aria-haspopup="dialog"
-              aria-label="重试与超时设置"
-              :title="`重试与超时设置（超时 ${settings.timeoutSec || 120} 秒）`"
+              :aria-label="t('api.retryTimeoutAria')"
+              :title="t('api.retryTimeoutTitle', { sec: settings.timeoutSec || 120 })"
               @click="toggleTimeoutPopover"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -806,28 +807,28 @@ onBeforeUnmount(() => {
           ref="timeoutPopoverRef"
           class="timeout-popover"
           role="dialog"
-          aria-label="重试与超时设置"
+          :aria-label="t('api.retryTimeoutAria')"
         >
           <label class="label-with-range" for="api-timeout-select">
-            <span>单次请求超时</span>
-            <span class="label-range">防高峰期提前中断</span>
+            <span>{{ t('api.timeoutLabel') }}</span>
+            <span class="label-range">{{ t('api.timeoutSub') }}</span>
           </label>
-          <select id="api-timeout-select" v-model.number="settings.timeoutSec" aria-label="单次请求超时">
+          <select id="api-timeout-select" v-model.number="settings.timeoutSec" :aria-label="t('api.timeoutLabel')">
             <option v-for="sec in REQUEST_TIMEOUT_OPTIONS" :key="sec" :value="sec">
-              {{ sec }} 秒{{ sec === 120 ? '（默认）' : (sec === 300 ? '（适合 4K / 高峰期）' : '') }}
+              {{ t('api.timeoutOption', { sec }) }}{{ sec === 120 ? t('api.timeoutDefaultSuffix') : (sec === 300 ? t('api.timeoutPeakSuffix') : '') }}
             </option>
           </select>
 
           <div class="retry-rules-section">
             <div class="retry-rules-head">
-              <span>重试触发条件</span>
+              <span>{{ t('api.retryRulesLabel') }}</span>
               <button
                 v-if="!allRetryRulesEnabled"
                 type="button"
                 class="text-action retry-quick-btn"
                 @click="enableAllRetryRules"
               >
-                一键全开
+                {{ t('api.enableAll') }}
               </button>
               <button
                 v-else
@@ -835,10 +836,10 @@ onBeforeUnmount(() => {
                 class="text-action retry-quick-btn"
                 @click="resetRetryRules"
               >
-                恢复默认
+                {{ t('common.reset') }}
               </button>
             </div>
-            <p v-if="!settings.retry429" class="retry-rules-note retry-rules-warn">当前总开关已关闭，开启后生效</p>
+            <p v-if="!settings.retry429" class="retry-rules-note retry-rules-warn">{{ t('api.retryOffWarn') }}</p>
             <div class="retry-rules-list" :class="{ 'is-muted': !settings.retry429 }">
               <label
                 v-for="opt in RETRY_RULE_OPTIONS"
@@ -856,7 +857,7 @@ onBeforeUnmount(() => {
                 </span>
               </label>
             </div>
-            <p class="retry-rules-note">401 / 402 / 403 鉴权与额度错误不会重试</p>
+            <p class="retry-rules-note">{{ t('api.noAuthRetryNote') }}</p>
           </div>
         </div>
       </div>
@@ -864,7 +865,7 @@ onBeforeUnmount(() => {
       <div class="compact-two-col">
         <div class="form-group">
           <label class="label-with-range">
-            <span>并发数</span>
+            <span>{{ t('api.concurrencyLabel') }}</span>
             <span class="label-range">1-20</span>
           </label>
           <div class="compact-stepper compact-sm">
@@ -874,7 +875,7 @@ onBeforeUnmount(() => {
               type="number"
               min="1"
               max="20"
-              aria-label="并发数"
+              :aria-label="t('api.concurrencyLabel')"
               @change="clampConcurrency"
               @blur="clampConcurrency"
             />
@@ -883,7 +884,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="form-group" :class="{ 'is-muted': !settings.retry429 }">
           <label class="label-with-range">
-            <span>重试次数</span>
+            <span>{{ t('api.retryCountLabel') }}</span>
             <span class="label-range">1-30</span>
           </label>
           <div class="compact-stepper compact-sm">
@@ -894,7 +895,7 @@ onBeforeUnmount(() => {
               min="1"
               max="30"
               :disabled="!settings.retry429"
-              aria-label="限流重试次数"
+              :aria-label="t('api.retryCountAria')"
               @change="clampRetryCount"
               @blur="clampRetryCount"
             />
@@ -906,13 +907,13 @@ onBeforeUnmount(() => {
 
     <!-- 统一左右分栏：服务与模型管理弹窗 -->
     <div v-if="showCatalogModal" class="modal-overlay" @click.self="closeCatalog">
-      <div class="catalog-modal" role="dialog" aria-modal="true" aria-label="服务与模型管理">
+      <div class="catalog-modal" role="dialog" aria-modal="true" :aria-label="t('api.catalogTitle')">
         <div class="modal-heading">
           <div>
             <span class="modal-kicker">PROVIDER & MODEL CATALOG</span>
-            <h3>服务与模型管理</h3>
+            <h3>{{ t('api.catalogTitle') }}</h3>
           </div>
-          <button class="modal-close" type="button" aria-label="关闭服务与模型管理" @click="closeCatalog">×</button>
+          <button class="modal-close" type="button" :aria-label="t('api.catalogCloseAria')" @click="closeCatalog">×</button>
         </div>
 
         <div class="catalog-split">
@@ -930,9 +931,9 @@ onBeforeUnmount(() => {
                 <span class="provider-nav-top">
                   <span class="status-dot" :class="{ warn: !provider.apiKey }"></span>
                   <span class="provider-nav-name">{{ provider.name }}</span>
-                  <span v-if="provider.id === settings.activeProviderId" class="active-tag">使用中</span>
+                  <span v-if="provider.id === settings.activeProviderId" class="active-tag">{{ t('common.inUse') }}</span>
                 </span>
-                <span class="provider-nav-meta">{{ provider.models.length }} 个模型</span>
+                <span class="provider-nav-meta">{{ t('api.modelCount', { count: provider.models.length }) }}</span>
               </button>
             </div>
             <button
@@ -940,23 +941,23 @@ onBeforeUnmount(() => {
               class="btn btn-secondary add-provider-trigger"
               @click="rightPanelView = 'add'"
             >
-              + 添加服务
+              {{ t('api.addServiceBtn') }}
             </button>
           </aside>
 
           <!-- 右栏：添加新服务商表单 -->
           <section v-if="rightPanelView === 'add'" class="provider-detail add-provider-box">
-            <h4>添加新服务商</h4>
+            <h4>{{ t('api.addServiceHeading') }}</h4>
             <div class="form-group">
-              <label>显示名称</label>
-              <input v-model="providerDraft.name" placeholder="例如：公司代理" />
+              <label>{{ t('api.displayNameLabel') }}</label>
+              <input v-model="providerDraft.name" :placeholder="t('api.serviceNamePlaceholder')" />
             </div>
             <div class="form-group">
               <label>Base URL</label>
               <input v-model="providerDraft.url" placeholder="https://api.example.com" />
             </div>
             <div class="form-group">
-              <label>API Key（可选）</label>
+              <label>{{ t('api.apiKeyOptionalLabel') }}</label>
               <div class="input-with-action">
                 <input
                   v-model="providerDraft.apiKey"
@@ -967,7 +968,7 @@ onBeforeUnmount(() => {
                 <button
                   class="input-icon-btn"
                   type="button"
-                  :aria-label="showNewApiKey ? '隐藏 API Key' : '显示 API Key'"
+                  :aria-label="showNewApiKey ? t('api.hideApiKey') : t('api.showApiKey')"
                   @click="showNewApiKey = !showNewApiKey"
                 >
                   <svg v-if="showNewApiKey" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -983,8 +984,8 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <div class="detail-form-actions">
-              <button class="btn btn-primary" type="button" @click="addProvider">确认添加</button>
-              <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">取消</button>
+              <button class="btn btn-primary" type="button" @click="addProvider">{{ t('api.confirmAdd') }}</button>
+              <button class="btn btn-secondary" type="button" @click="rightPanelView = 'detail'">{{ t('common.cancel') }}</button>
             </div>
           </section>
 
@@ -993,7 +994,7 @@ onBeforeUnmount(() => {
             <div class="detail-header">
               <div class="detail-title-group">
                 <h4>{{ editingProvider.name }}</h4>
-                <span v-if="editingProvider.id === settings.activeProviderId" class="active-tag">当前使用中</span>
+                <span v-if="editingProvider.id === settings.activeProviderId" class="active-tag">{{ t('common.activeInUse') }}</span>
               </div>
               <div class="detail-header-actions">
                 <button
@@ -1002,7 +1003,7 @@ onBeforeUnmount(() => {
                   :disabled="testingConnection"
                   @click="runConnectionTest"
                 >
-                  {{ testingConnection ? '测试中...' : '测试连接' }}
+                  {{ testingConnection ? t('api.testing') : t('api.testConnection') }}
                 </button>
                 <button
                   v-if="editingProvider.id !== settings.activeProviderId"
@@ -1010,7 +1011,7 @@ onBeforeUnmount(() => {
                   type="button"
                   @click="setAsActive(editingProvider)"
                 >
-                  设为当前使用
+                  {{ t('api.setActive') }}
                 </button>
                 <button
                   class="icon-delete"
@@ -1018,7 +1019,7 @@ onBeforeUnmount(() => {
                   :disabled="settings.providers.length <= 1"
                   @click="deleteProvider(editingProvider)"
                 >
-                  删除服务
+                  {{ t('api.deleteService') }}
                 </button>
               </div>
             </div>
@@ -1031,7 +1032,7 @@ onBeforeUnmount(() => {
             <div class="detail-card">
               <div class="catalog-fields provider-fields">
                 <label>
-                  <span>显示名称</span>
+                  <span>{{ t('api.displayNameLabel') }}</span>
                   <input v-model="editingProvider.name" @change="syncProvider(editingProvider)" />
                 </label>
                 <label>
@@ -1041,7 +1042,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="catalog-fields key-field">
                 <label>
-                  <span>API Key（独立绑定此服务商）</span>
+                  <span>{{ t('api.apiKeyBoundLabel') }}</span>
                   <div class="input-with-action">
                     <input
                       v-model="editingProvider.apiKey"
@@ -1053,7 +1054,7 @@ onBeforeUnmount(() => {
                     <button
                       class="input-icon-btn"
                       type="button"
-                      :aria-label="showApiKey ? '隐藏 API Key' : '显示 API Key'"
+                      :aria-label="showApiKey ? t('api.hideApiKey') : t('api.showApiKey')"
                       @click="showApiKey = !showApiKey"
                     >
                       <svg v-if="showApiKey" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1070,15 +1071,15 @@ onBeforeUnmount(() => {
                 </label>
               </div>
               <p v-if="isFileProtocol" class="form-hint form-warning">
-                当前为直接打开的本地 HTML（file://），部分浏览器会在本地文件间共享存储或限制本地缓存，请仅在个人可信设备保存 API Key。
+                {{ t('api.fileProtocolKeyWarn') }}
               </p>
             </div>
 
             <!-- 已添加模型（外部下拉框选项） -->
             <div class="detail-card">
               <div class="card-section-head">
-                <h5>已添加模型 <span class="count-pill">{{ editingModels.length }}</span></h5>
-                <span class="card-section-sub">外部下拉框只显示这里的模型</span>
+                <h5>{{ t('api.addedModelsHeading') }} <span class="count-pill">{{ editingModels.length }}</span></h5>
+                <span class="card-section-sub">{{ t('api.addedModelsSub') }}</span>
               </div>
 
               <div v-if="editingModels.length" class="added-model-list">
@@ -1102,8 +1103,8 @@ onBeforeUnmount(() => {
                     type="button"
                     class="model-drag-handle"
                     :disabled="editingModels.length <= 1"
-                    aria-label="拖动调整模型顺序"
-                    title="按住上下拖动调整顺序"
+                    :aria-label="t('api.dragModelAria')"
+                    :title="t('api.dragModelTitle')"
                     @pointerdown="editingModels.length > 1 && (dragArmedModelId = model.id)"
                     @pointerup="dragArmedModelId = ''"
                     @pointercancel="dragArmedModelId = ''"
@@ -1119,19 +1120,19 @@ onBeforeUnmount(() => {
                   </button>
                   <div class="catalog-fields model-fields">
                     <label>
-                      <span>模型 ID</span>
+                      <span>{{ t('api.modelIdLabel') }}</span>
                       <input :value="model.id" readonly />
                     </label>
                     <label>
-                      <span>显示名称</span>
-                      <input v-model="model.name" placeholder="自定义名称" />
+                      <span>{{ t('api.displayNameLabel') }}</span>
+                      <input v-model="model.name" :placeholder="t('api.customNamePlaceholder')" />
                     </label>
                     <label>
                       <span class="field-label-inline">
-                        <span>接口</span>
+                        <span>{{ t('api.interfaceLabel') }}</span>
                         <span
                           class="help-tip help-tip-right"
-                          title="Images：OpenAI 图像接口（gpt-image 等）&#10;Chat：多模态对话接口（Gemini 等）"
+                          :title="t('api.interfaceTitle')"
                         >?</span>
                       </span>
                       <select v-model="model.apiMode" @change="onModelApiModeChange(editingProvider, model)">
@@ -1146,18 +1147,18 @@ onBeforeUnmount(() => {
                       :class="{ probing: probingModelId === model.id }"
                       type="button"
                       :disabled="Boolean(probingModelId) && probingModelId !== model.id"
-                      title="并发探测 Images 与 Chat 接口可用性与耗时（会消耗 1–2 次生图调用）"
+                      :title="t('api.probeTitle')"
                       @click="runModelProbe(editingProvider, model)"
                     >
-                      {{ probingModelId === model.id ? '取消' : '测速' }}
+                      {{ probingModelId === model.id ? t('common.cancel') : t('api.probeBtn') }}
                     </button>
                     <button
                       class="icon-delete"
                       type="button"
-                      :aria-label="`删除 ${model.name || model.id}`"
+                      :aria-label="t('api.removeModelAria', { name: model.name || model.id })"
                       @click="deleteModel(model)"
                     >
-                      移除
+                      {{ t('common.remove') }}
                     </button>
                   </div>
                   <div
@@ -1182,47 +1183,47 @@ onBeforeUnmount(() => {
                       class="btn-probe-apply"
                       @click="applyRecommendedApiMode(editingProvider, model, getModelProbeResult(editingProvider.id, model.id).recommendedMode)"
                     >
-                      切换为 {{ getModelProbeResult(editingProvider.id, model.id).recommendedMode === 'chat' ? 'Chat' : 'Images' }}
+                      {{ t('api.switchToMode', { mode: getModelProbeResult(editingProvider.id, model.id).recommendedMode === 'chat' ? 'Chat' : 'Images' }) }}
                     </button>
                     <span
                       v-else-if="getModelProbeResult(editingProvider.id, model.id).recommendedMode === model.apiMode"
                       class="probe-best-tag"
-                    >当前模式已是最佳</span>
+                    >{{ t('api.alreadyOptimal') }}</span>
                   </div>
                 </div>
               </div>
-              <p v-else class="catalog-empty">还没有添加模型，可在下方手动添加或从接口拉取。</p>
+              <p v-else class="catalog-empty">{{ t('api.noModelsCatalog') }}</p>
 
               <div class="manual-add-row">
                 <input
                   v-model="modelDraft.id"
-                  placeholder="例如：gpt-image-2"
+                  :placeholder="t('api.modelIdPlaceholder')"
                   @keyup.enter="addModel"
                 />
                 <input
                   v-model="modelDraft.name"
-                  placeholder="显示名称（可选）"
+                  :placeholder="t('api.modelNamePlaceholder')"
                   @keyup.enter="addModel"
                 />
-                <select v-model="modelDraft.apiMode" aria-label="模型接口模式">
+                <select v-model="modelDraft.apiMode" :aria-label="t('api.modelApiModeAria')">
                   <option value="images">Images</option>
                   <option value="chat">Chat</option>
                 </select>
-                <button class="btn btn-primary" type="button" @click="addModel">添加模型</button>
+                <button class="btn btn-primary" type="button" @click="addModel">{{ t('api.addModelBtn') }}</button>
               </div>
             </div>
 
             <!-- 从接口拉取与搜索远端模型 -->
             <div class="detail-card">
               <div class="card-section-head">
-                <h5>从接口获取模型</h5>
+                <h5>{{ t('api.fetchModelsHeading') }}</h5>
                 <button
                   class="btn btn-secondary btn-fetch"
                   type="button"
                   :disabled="fetchingModels"
                   @click="fetchModels"
                 >
-                  {{ fetchingModels ? '获取中...' : '获取模型列表' }}
+                  {{ fetchingModels ? t('api.fetching') : t('api.fetchModelsBtn') }}
                 </button>
               </div>
               <span v-if="fetchStatus.text" class="fetch-status" :class="fetchStatus.type">{{ fetchStatus.text }}</span>
@@ -1232,7 +1233,7 @@ onBeforeUnmount(() => {
                   <input
                     v-model="modelSearch"
                     type="search"
-                    placeholder="搜索模型 ID..."
+                    :placeholder="t('api.searchModelPlaceholder')"
                   />
                   <span class="remote-count">{{ filteredRemoteModels.length }} / {{ currentRemoteModels.length }}</span>
                 </div>
@@ -1245,11 +1246,11 @@ onBeforeUnmount(() => {
                       :class="{ 'is-added': hasModel(editingProvider, id) }"
                       @click="toggleRemoteModel(id, $event)"
                     >
-                      {{ hasModel(editingProvider, id) ? '已添加' : '添加' }}
+                      {{ hasModel(editingProvider, id) ? t('common.added') : t('common.add') }}
                     </button>
                   </div>
                 </div>
-                <p v-else class="catalog-empty">没有匹配「{{ modelSearch }}」的模型</p>
+                <p v-else class="catalog-empty">{{ t('api.noMatchedModels', { query: modelSearch }) }}</p>
               </template>
             </div>
           </section>

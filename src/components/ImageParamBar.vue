@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { OPENAI_RESOLUTIONS, resolveOpenAiPixelSize } from '../utils/apiCatalog.js'
+import { t } from '../i18n/index.js'
 
 const props = defineProps({
   settings: { type: Object, required: true },
@@ -19,7 +20,7 @@ const GOOGLE_RATIOS = [
 ]
 
 const OPENAI_SIZES = [
-  { value: 'auto', label: 'Auto', title: '自动尺寸', w: 12, h: 12, dashed: true },
+  { value: 'auto', label: 'Auto', titleKey: 'params.autoTitle', w: 12, h: 12, dashed: true },
   { value: '1024x1024', label: '1:1', title: '1024 × 1024', w: 11, h: 11 },
   { value: '1536x864', label: '16:9', title: '1536 × 864', w: 14, h: 8 },
   { value: '864x1536', label: '9:16', title: '864 × 1536', w: 8, h: 14 },
@@ -30,51 +31,51 @@ const OPENAI_SIZES = [
 ]
 
 const GOOGLE_EXTRA_COMMON_RATIOS = [
-  { value: '4:5', label: '4:5', desc: '社媒竖图', w: 10, h: 12 },
-  { value: '5:4', label: '5:4', desc: '画幅横图', w: 12, h: 10 },
-  { value: '21:9', label: '21:9', desc: '电影宽屏', w: 15, h: 7 },
+  { value: '4:5', label: '4:5', w: 10, h: 12 },
+  { value: '5:4', label: '5:4', w: 12, h: 10 },
+  { value: '21:9', label: '21:9', w: 15, h: 7 },
 ]
 
 const GOOGLE_EXTRA_STRIP_RATIOS = [
-  { value: '4:1', label: '4:1', desc: '横幅长条', w: 16, h: 4 },
-  { value: '1:4', label: '1:4', desc: '竖幅长条', w: 4, h: 14 },
-  { value: '8:1', label: '8:1', desc: '超宽横条', w: 16, h: 3 },
-  { value: '1:8', label: '1:8', desc: '超长竖条', w: 3, h: 14 },
+  { value: '4:1', label: '4:1', w: 16, h: 4 },
+  { value: '1:4', label: '1:4', w: 4, h: 14 },
+  { value: '8:1', label: '8:1', w: 16, h: 3 },
+  { value: '1:8', label: '1:8', w: 3, h: 14 },
 ]
 
 const GOOGLE_EXTRA_RATIOS = [...GOOGLE_EXTRA_COMMON_RATIOS, ...GOOGLE_EXTRA_STRIP_RATIOS]
 
-const GOOGLE_QUALITIES = [
-  { value: 'auto', label: '自动' },
+const GOOGLE_QUALITIES = computed(() => [
+  { value: 'auto', label: t('params.autoLabel') },
   { value: '512px', label: '512px' },
   { value: '1K', label: '1K' },
   { value: '2K', label: '2K' },
   { value: '4K', label: '4K' },
-]
+])
 
-const OPENAI_QUALITIES = [
-  { value: 'auto', label: '自动' },
-  { value: 'low', label: '低' },
-  { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
-  { value: 'xhigh', label: '超高' },
-  { value: 'max', label: '最高' },
-]
+const OPENAI_QUALITIES = computed(() => [
+  { value: 'auto', label: t('params.autoLabel'), title: t('params.qualityTitle.auto') },
+  { value: 'low', label: t('params.qualityLow'), title: t('params.qualityTitle.low') },
+  { value: 'medium', label: t('params.qualityMedium'), title: t('params.qualityTitle.medium') },
+  { value: 'high', label: t('params.qualityHigh'), title: t('params.qualityTitle.high') },
+  { value: 'xhigh', label: t('params.qualityXHigh'), title: t('params.qualityTitle.xhigh') },
+  { value: 'max', label: t('params.qualityMax'), title: t('params.qualityTitle.max') },
+])
 
-const OPENAI_BACKGROUND_OPTIONS = [
-  { value: 'auto', label: '自动' },
-  { value: 'opaque', label: '不透明' },
-  { value: 'transparent', label: '透明底' },
-]
+const OPENAI_BACKGROUND_OPTIONS = computed(() => [
+  { value: 'auto', label: t('params.bgAuto') },
+  { value: 'opaque', label: t('params.bgOpaque') },
+  { value: 'transparent', label: t('params.bgTransparent') },
+])
 
-const OPENAI_FORMAT_OPTIONS = [
-  { value: 'auto', label: '自动' },
+const OPENAI_FORMAT_OPTIONS = computed(() => [
+  { value: 'auto', label: t('params.autoLabel') },
   { value: 'png', label: 'PNG' },
   { value: 'webp', label: 'WebP' },
   { value: 'jpeg', label: 'JPG' },
   { value: 'svg', label: 'SVG' },
   { value: 'gif', label: 'GIF' },
-]
+])
 
 const OPENAI_COMPRESSION_OPTIONS = [100, 90, 80, 70]
 
@@ -89,8 +90,12 @@ const activeGoogleExtraRatio = computed(() =>
   GOOGLE_EXTRA_RATIOS.find(item => item.value === props.settings.googleAspectRatio) || null
 )
 
+function ratioDesc(value) {
+  return t(`params.ratioDesc.${value}`)
+}
+
 const googleMoreLabel = computed(() =>
-  activeGoogleExtraRatio.value ? activeGoogleExtraRatio.value.label : '更多比例'
+  activeGoogleExtraRatio.value ? activeGoogleExtraRatio.value.label : t('params.moreRatios')
 )
 
 function toggleGoogleMore() {
@@ -110,26 +115,26 @@ const hasCustomOpenAiMore = computed(() =>
 
 const openAiMoreParts = computed(() => {
   const parts = []
-  if (props.settings.openaiBackground === 'transparent') parts.push('透明')
-  else if (props.settings.openaiBackground === 'opaque') parts.push('不透明')
+  if (props.settings.openaiBackground === 'transparent') parts.push(t('params.bgTransparentShort'))
+  else if (props.settings.openaiBackground === 'opaque') parts.push(t('params.bgOpaque'))
   if (props.settings.openaiOutputFormat && props.settings.openaiOutputFormat !== 'auto') {
     parts.push(String(props.settings.openaiOutputFormat).toUpperCase().replace('JPEG', 'JPG'))
   }
-  if (props.settings.openaiModeration === 'low') parts.push('宽松')
+  if (props.settings.openaiModeration === 'low') parts.push(t('params.modLowShort'))
   return parts
 })
 
 const openAiMoreLabel = computed(() => {
   const parts = openAiMoreParts.value
-  if (!parts.length) return '更多'
+  if (!parts.length) return t('params.moreBtn')
   if (parts.length === 1) return parts[0]
-  return `已设 ${parts.length}`
+  return t('params.moreBtnSet', { count: parts.length })
 })
 
 const openAiMoreTitle = computed(() =>
   openAiMoreParts.value.length
-    ? `OpenAI 扩展参数：${openAiMoreParts.value.join(' · ')}`
-    : 'OpenAI 扩展参数（背景 / 格式 / 审核）'
+    ? t('params.moreBtnTitleActive', { parts: openAiMoreParts.value.join(' · ') })
+    : t('params.moreBtnTitle')
 )
 
 function toggleOpenAiMore() {
@@ -221,7 +226,7 @@ const activeRatioItems = computed(() =>
 )
 
 const activeRatioLabel = computed(() =>
-  props.settings.imageParamPreset === 'google' ? '画面比例' : '图片尺寸'
+  props.settings.imageParamPreset === 'google' ? t('params.ratioLabel') : t('params.sizeLabel')
 )
 
 function isRatioActive(item) {
@@ -247,19 +252,19 @@ function selectRatio(item) {
 function ratioTitle(item) {
   if (props.settings.imageParamPreset === 'google') return undefined
   if (props.settings.imageParamPreset === 'none' && props.mode === 'edit') {
-    return '选择 OpenAI 或 Google 预设后可配置'
+    return t('params.noneHint')
   }
   if (props.settings.imageParamPreset === 'openai') {
     const res = props.settings.openaiResolution || '1K'
     if (item.value === 'auto') {
       return res === '1K'
-        ? '自动尺寸'
-        : `自动尺寸（选定具体比例后按 ${res} 像素输出）`
+        ? t('params.autoTitle')
+        : t('params.autoTitleWithRes', { res })
     }
     const px = resolveOpenAiPixelSize(item.value, res)
-    return px ? `${px.replace('x', ' × ')} (${res})` : item.title
+    return px ? `${px.replace('x', ' × ')} (${res})` : (item.titleKey ? t(item.titleKey) : item.title)
   }
-  return item.title
+  return item.titleKey ? t(item.titleKey) : item.title
 }
 
 function iconStyle(item) {
@@ -271,15 +276,15 @@ function iconStyle(item) {
 </script>
 
 <template>
-  <div class="panel param-bar" role="region" aria-label="图片参数">
+  <div class="panel param-bar" role="region" :aria-label="t('params.barAria')">
     <div class="param-bar-main">
-      <div class="preset-segment" role="group" aria-label="图片参数预设">
+      <div class="preset-segment" role="group" :aria-label="t('params.presetGroupAria')">
         <button
           type="button"
           class="preset-seg-btn"
           :class="{ active: settings.imageParamPreset === 'none' }"
           @click="setImageParamPreset('none')"
-        >无</button>
+        >{{ t('params.presetNone') }}</button>
         <button
           type="button"
           class="preset-seg-btn"
@@ -325,32 +330,33 @@ function iconStyle(item) {
             v-if="settings.imageParamPreset === 'none'"
             key="none"
             class="param-none-hint"
-          >{{ mode === 'edit' ? '由模型默认输出' : '未启用画质参数' }}</span>
+          >{{ mode === 'edit' ? t('params.defaultEditHint') : t('params.noQualityHint') }}</span>
 
           <div
             v-else-if="settings.imageParamPreset === 'openai'"
             key="openai"
             class="param-preset-group"
           >
-            <div class="param-chip-group" role="group" aria-label="画质">
+            <div class="param-chip-group" role="group" :aria-label="t('params.qualityAria')">
               <button
                 v-for="q in OPENAI_QUALITIES"
                 :key="q.value"
                 type="button"
                 class="quality-chip"
                 :class="{ active: settings.openaiQuality === q.value }"
+                :title="q.title"
                 @click="settings.openaiQuality = q.value"
               >{{ q.label }}</button>
             </div>
             <span class="param-divider" aria-hidden="true"></span>
-            <div class="param-chip-group param-res-group" role="group" aria-label="输出分辨率">
+            <div class="param-chip-group param-res-group" role="group" :aria-label="t('params.resolutionAria')">
               <button
                 v-for="res in OPENAI_RESOLUTIONS"
                 :key="res"
                 type="button"
                 class="quality-chip"
                 :class="{ active: (settings.openaiResolution || '1K') === res }"
-                :title="settings.openaiSize === 'auto' ? `切换到 ${res}（需同时选择具体比例）` : `按 ${res} 像素档位输出`"
+                :title="settings.openaiSize === 'auto' ? t('params.resAutoTitle', { res }) : t('params.resTitle', { res })"
                 @click="selectOpenAiResolution(res)"
               >{{ res }}</button>
             </div>
@@ -361,7 +367,7 @@ function iconStyle(item) {
             key="google"
             class="param-preset-group"
           >
-            <div class="param-chip-group" role="group" aria-label="清晰度">
+            <div class="param-chip-group" role="group" :aria-label="t('params.clarityAria')">
               <button
                 v-for="q in GOOGLE_QUALITIES"
                 :key="q.value"
@@ -392,15 +398,16 @@ function iconStyle(item) {
           v-if="showOpenAiMore"
           class="openai-more-popover"
           role="dialog"
-          aria-label="OpenAI 更多参数"
+          aria-modal="false"
+          :aria-label="t('params.openaiMoreAria')"
         >
           <div class="omp-head">
-            <strong>OpenAI 扩展参数</strong>
-            <button v-if="hasCustomOpenAiMore" type="button" class="omp-reset" @click="resetOpenAiMore">恢复默认</button>
+            <strong>{{ t('params.openaiMoreTitle') }}</strong>
+            <button v-if="hasCustomOpenAiMore" type="button" class="omp-reset" @click="resetOpenAiMore">{{ t('common.reset') }}</button>
           </div>
 
           <div class="omp-row">
-            <label>背景（透明底需 PNG/WebP）</label>
+            <label>{{ t('params.bgLabel') }}</label>
             <div class="omp-grid omp-grid-3">
               <button
                 v-for="opt in OPENAI_BACKGROUND_OPTIONS"
@@ -412,12 +419,12 @@ function iconStyle(item) {
               >{{ opt.label }}</button>
             </div>
             <span v-if="settings.openaiBackground === 'transparent' && settings.openaiOutputFormat === 'jpeg'" class="omp-warn">
-              JPG 不支持透明通道，建议改用 PNG 或 WebP
+              {{ t('params.jpgAlphaWarn') }}
             </span>
           </div>
 
           <div class="omp-row">
-            <label>返回格式 <span class="omp-sub">（SVG/GIF 需 2.6，原样保存）</span></label>
+            <label>{{ t('params.formatLabel') }} <span class="omp-sub">{{ t('params.formatSub') }}</span></label>
             <div class="omp-grid omp-grid-3">
               <button
                 v-for="opt in OPENAI_FORMAT_OPTIONS"
@@ -431,7 +438,7 @@ function iconStyle(item) {
           </div>
 
           <div v-if="settings.openaiOutputFormat === 'webp' || settings.openaiOutputFormat === 'jpeg'" class="omp-row">
-            <label>服务端压缩率</label>
+            <label>{{ t('params.compressionLabel') }}</label>
             <div class="omp-grid omp-grid-4">
               <button
                 v-for="c in OPENAI_COMPRESSION_OPTIONS"
@@ -445,24 +452,24 @@ function iconStyle(item) {
           </div>
 
           <div class="omp-row">
-            <label>内容审核级别</label>
+            <label>{{ t('params.moderationLabel') }}</label>
             <div class="omp-grid omp-grid-2">
               <button
                 type="button"
                 class="quality-chip"
                 :class="{ active: (settings.openaiModeration || 'auto') === 'auto' }"
                 @click="settings.openaiModeration = 'auto'"
-              >默认 (auto)</button>
+              >{{ t('params.modAuto') }}</button>
               <button
                 type="button"
                 class="quality-chip"
                 :class="{ active: settings.openaiModeration === 'low' }"
                 @click="settings.openaiModeration = 'low'"
-              >宽松 (low)</button>
+              >{{ t('params.modLow') }}</button>
             </div>
           </div>
 
-          <p class="omp-note">2.5+ 支持 2K/4K、超高(xhigh)、最高(max)<br />2.6 额外支持 SVG/GIF</p>
+          <p class="omp-note">{{ t('params.openaiNoteLine1') }}<br />{{ t('params.openaiNoteLine2') }}</p>
         </div>
       </div>
 
@@ -472,7 +479,7 @@ function iconStyle(item) {
           class="param-help-tip"
           :class="{ active: showOpenAiHelp }"
           :aria-expanded="showOpenAiHelp"
-          aria-label="OpenAI 参数版本说明"
+          :aria-label="t('params.openaiHelpAria')"
           @click="toggleOpenAiHelp"
         >?</button>
         <div
@@ -480,13 +487,13 @@ function iconStyle(item) {
           :class="{ 'is-open': showOpenAiHelp }"
           role="tooltip"
         >
-          <div class="php-title">OpenAI 参数版本说明</div>
+          <div class="php-title">{{ t('params.openaiHelpTitle') }}</div>
           <ul class="php-list">
-            <li><strong>2.5+</strong>：支持 <code>2K / 4K</code>、<code>超高 (xhigh)</code>、<code>最高 (max)</code></li>
-            <li><strong>2.6</strong>：额外支持 <code>SVG / GIF</code> 返回格式（原样保存）</li>
-            <li><strong>透明底</strong>：需配合 <code>PNG</code> 或 <code>WebP</code></li>
+            <li><strong>2.5+</strong>: <span v-html="t('params.openaiHelp25')"></span></li>
+            <li><strong>2.6</strong>: <span v-html="t('params.openaiHelp26')"></span></li>
+            <li v-html="t('params.openaiHelpAlpha')"></li>
           </ul>
-          <div class="php-foot">实际生效情况以当前服务商渠道支持为准。</div>
+          <div class="php-foot">{{ t('params.openaiHelpFoot') }}</div>
         </div>
       </div>
       </div>
@@ -498,7 +505,7 @@ function iconStyle(item) {
             class="quality-chip openai-more-btn"
             :class="{ active: showGoogleMore || Boolean(activeGoogleExtraRatio) }"
             :aria-expanded="showGoogleMore"
-            :title="activeGoogleExtraRatio ? `当前扩展比例：${activeGoogleExtraRatio.label}（${activeGoogleExtraRatio.desc}）` : '更多比例（4:5 / 5:4 / 21:9 / 长条等）'"
+            :title="activeGoogleExtraRatio ? t('params.moreRatiosActiveTitle', { label: activeGoogleExtraRatio.label, desc: ratioDesc(activeGoogleExtraRatio.value) }) : t('params.moreRatiosTitle')"
             @click="toggleGoogleMore"
           >{{ googleMoreLabel }}</button>
 
@@ -506,20 +513,20 @@ function iconStyle(item) {
             v-if="showGoogleMore"
             class="openai-more-popover"
             role="dialog"
-            aria-label="Google 扩展比例"
+            :aria-label="t('params.googleMoreAria')"
           >
             <div class="omp-head">
-              <strong>Google 扩展比例</strong>
+              <strong>{{ t('params.googleMoreTitle') }}</strong>
               <button
                 v-if="activeGoogleExtraRatio"
                 type="button"
                 class="omp-reset"
                 @click="selectGoogleExtraRatio('auto')"
-              >恢复自动</button>
+              >{{ t('params.resetAuto') }}</button>
             </div>
 
             <div class="omp-row">
-              <label>常用扩展</label>
+              <label>{{ t('params.commonExtras') }}</label>
               <div class="omp-grid omp-grid-3">
                 <button
                   v-for="item in GOOGLE_EXTRA_COMMON_RATIOS"
@@ -527,7 +534,7 @@ function iconStyle(item) {
                   type="button"
                   class="ratio-chip ratio-chip-popover"
                   :class="{ active: settings.googleAspectRatio === item.value }"
-                  :title="item.desc"
+                  :title="ratioDesc(item.value)"
                   @click="selectGoogleExtraRatio(item.value)"
                 >
                   <span class="ratio-icon" :style="iconStyle(item)" aria-hidden="true"></span>
@@ -537,7 +544,7 @@ function iconStyle(item) {
             </div>
 
             <div class="omp-row">
-              <label>超宽 / 超长条</label>
+              <label>{{ t('params.ultraExtras') }}</label>
               <div class="omp-grid omp-grid-4">
                 <button
                   v-for="item in GOOGLE_EXTRA_STRIP_RATIOS"
@@ -545,7 +552,7 @@ function iconStyle(item) {
                   type="button"
                   class="ratio-chip ratio-chip-popover"
                   :class="{ active: settings.googleAspectRatio === item.value }"
-                  :title="item.desc"
+                  :title="ratioDesc(item.value)"
                   @click="selectGoogleExtraRatio(item.value)"
                 >
                   <span class="ratio-icon" :style="iconStyle(item)" aria-hidden="true"></span>
@@ -554,7 +561,7 @@ function iconStyle(item) {
               </div>
             </div>
 
-            <p class="omp-note">适用于 Nano Banana 2 等支持扩展比例的 Gemini 生图模型。</p>
+            <p class="omp-note">{{ t('params.googleNote') }}</p>
           </div>
         </div>
       </div>

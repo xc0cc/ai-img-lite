@@ -1,4 +1,5 @@
 import { base64ToBlob } from './image.js'
+import { t } from '../i18n/index.js'
 
 export async function copyTextToClipboard(text) {
   const str = String(text ?? '')
@@ -14,7 +15,7 @@ export async function copyTextToClipboard(text) {
   ta.select()
   const ok = document.execCommand('copy')
   document.body.removeChild(ta)
-  if (!ok) throw new Error('浏览器不支持自动复制')
+  if (!ok) throw new Error(t('export.clipboardUnsupported'))
 }
 
 async function convertBlobToPng(blob) {
@@ -43,7 +44,7 @@ async function convertBlobToPng(blob) {
 
 export async function copyImageResultToClipboard(result) {
   if (typeof navigator === 'undefined' || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
-    throw new Error('当前浏览器或非 HTTPS 环境不支持直接复制图片，请改用下载')
+    throw new Error(t('export.clipboardImageUnsupported'))
   }
   let blob = null
   if (result?.blob) {
@@ -52,10 +53,10 @@ export async function copyImageResultToClipboard(result) {
     blob = base64ToBlob(result.base64, result.mimeType || 'image/png')
   } else if (result?.url) {
     const res = await fetch(result.url)
-    if (!res.ok) throw new Error(`拉取远程图片失败（HTTP ${res.status}）`)
+    if (!res.ok) throw new Error(t('export.fetchRemoteFailed', { status: res.status }))
     blob = await res.blob()
   }
-  if (!blob) throw new Error('没有可复制的图片数据')
+  if (!blob) throw new Error(t('export.noCopyableData'))
 
   const pngBlob = await convertBlobToPng(blob)
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])

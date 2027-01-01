@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue'
+import { t } from '../i18n/index.js'
 
 const toasts = reactive([])
 const activeDialog = ref(null)
@@ -54,15 +55,15 @@ export const notify = {
   success: (msg, duration = 3000) => toast(msg, 'success', duration),
   warning: (msg, duration = 4200) => toast(msg, 'warning', duration),
   error: (msg, duration = 5000) => toast(msg, 'error', duration),
-  undo: (msg, onUndo, { duration = 5500, actionLabel = '撤销', onExpire } = {}) =>
-    toast(msg, 'info', duration, { actionLabel, onAction: onUndo, onDismiss: onExpire }),
+  undo: (msg, onUndo, { duration = 5500, actionLabel, onExpire } = {}) =>
+    toast(msg, 'info', duration, { actionLabel: actionLabel ?? t('feedback.undo'), onAction: onUndo, onDismiss: onExpire }),
 }
 
 export function confirmDialog({
-  title = '确认操作',
+  title,
   message = '',
-  confirmText = '确定',
-  cancelText = '取消',
+  confirmText,
+  cancelText,
   danger = false,
 } = {}) {
   return new Promise((resolve) => {
@@ -71,10 +72,10 @@ export function confirmDialog({
     }
     activeDialog.value = {
       kind: 'confirm',
-      title,
+      title: title ?? t('feedback.confirmTitle'),
       message,
-      confirmText,
-      cancelText,
+      confirmText: confirmText ?? t('feedback.ok'),
+      cancelText: cancelText ?? t('feedback.cancel'),
       danger,
       resolve,
     }
@@ -82,12 +83,12 @@ export function confirmDialog({
 }
 
 export function promptDialog({
-  title = '请输入',
+  title,
   message = '',
   placeholder = '',
   defaultValue = '',
-  confirmText = '确定',
-  cancelText = '取消',
+  confirmText,
+  cancelText,
 } = {}) {
   return new Promise((resolve) => {
     if (activeDialog.value) {
@@ -95,12 +96,12 @@ export function promptDialog({
     }
     activeDialog.value = {
       kind: 'prompt',
-      title,
+      title: title ?? t('feedback.promptTitle'),
       message,
       placeholder,
       value: String(defaultValue ?? ''),
-      confirmText,
-      cancelText,
+      confirmText: confirmText ?? t('feedback.ok'),
+      cancelText: cancelText ?? t('feedback.cancel'),
       resolve,
     }
   })

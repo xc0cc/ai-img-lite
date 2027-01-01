@@ -57,7 +57,7 @@ test('switches between image editing and text-to-image modes', async ({ page }) 
 
   await expect(page.locator('.input-panel')).toHaveCount(0)
   await expect(page.getByText('填写提示词并点击右上角「开始生成」后，结果会显示在这里')).toBeVisible()
-  await expect(page.getByLabel('生成数量')).toHaveValue('1')
+  await expect(page.getByRole('spinbutton', { name: '生成数量' })).toHaveValue('1')
   const ratio32 = page.getByRole('region', { name: '图片参数' }).getByRole('button', { name: '3:2' })
   await ratio32.click()
   await expect(ratio32).toHaveClass(/active/)
@@ -103,7 +103,7 @@ test('guards empty provider Base URL on edit, tests connection, and hides progre
   await expect(page.locator('.results-header .count-pill')).toHaveText('1/1')
   await expect(page.locator('.progress-panel')).toHaveCount(0)
 
-  await page.locator('.gallery-thumb-wrap.clickable').first().click()
+  await page.locator('.results-panel .gallery-thumb-wrap.clickable').first().click()
   await expect(page.locator('.lightbox-dialog')).toBeVisible()
   await page.getByRole('button', { name: '关闭' }).click()
   await expect(page.locator('.lightbox-dialog')).toHaveCount(0)
@@ -164,7 +164,7 @@ test('supports preset rename, retry-all-failed, lightbox compare, and send-back-
   await expect(page.locator('.results-header .count-pill')).toHaveText('2/2')
 
   // 打开大图，键盘切到下一张、开启并排对比、送回待处理区
-  await page.locator('.gallery-thumb-wrap.clickable').first().click()
+  await page.locator('.results-panel .gallery-thumb-wrap.clickable').first().click()
   await expect(page.locator('.lightbox-topbar .count-pill')).toHaveText('1 / 2')
   await page.keyboard.press('ArrowRight')
   await expect(page.locator('.lightbox-topbar .count-pill')).toHaveText('2 / 2')
@@ -192,7 +192,7 @@ test('supports generation concurrency setting, selective ZIP count, and clipboar
   await page.getByRole('button', { name: /高级/ }).click()
   await expect(page.getByLabel('并发数')).toHaveValue('9')
   await page.getByLabel('并发数').fill('6')
-  await page.getByLabel('生成数量').fill('2')
+  await page.getByRole('spinbutton', { name: '生成数量' }).fill('2')
   await page.getByPlaceholder('描述主体、环境、构图、光线、色彩与风格...').fill('two lanterns')
   await page.getByRole('button', { name: '开始生成 (2 张图片)' }).click()
 
@@ -356,7 +356,7 @@ test('supports local cache toggle with reload recovery, prompt history, log clea
   await expect(page.locator('.results-header .count-pill')).toHaveText('1/1')
 
   // 大图左下角显示提示词和复制按钮
-  await page.locator('.gallery-thumb-wrap.clickable').first().click()
+  await page.locator('.results-panel .gallery-thumb-wrap.clickable').first().click()
   await expect(page.locator('.lightbox-prompt-text')).toHaveText('moonlit forest wolf')
   await expect(page.getByRole('button', { name: '复制提示词' })).toBeVisible()
   await page.getByRole('button', { name: '关闭' }).click()

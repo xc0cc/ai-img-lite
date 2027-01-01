@@ -1,5 +1,6 @@
 import { base64ToBlob, dedupeFilename, downloadBlob } from '../utils/image.js'
 import { convertImageBlob, formatExportFilename, normalizeDownloadOptions } from '../utils/imageExport.js'
+import { t } from '../i18n/index.js'
 
 function pickImageMimeType(contentType, blobType) {
   const candidates = [contentType, blobType]
@@ -44,19 +45,19 @@ export function useDownload() {
           return {
             ok: false,
             openedInNewTab: true,
-            error: '远程图片受跨域限制无法直接下载，已尝试在新标签页打开原图',
+            error: t('export.remoteDownloadCors'),
           }
         }
-        return { ok: false, error: `下载失败：${e.message}` }
+        return { ok: false, error: t('export.downloadFailed', { error: e.message }) }
       }
     }
-    return { ok: false, error: '没有可下载的图片数据' }
+    return { ok: false, error: t('export.noDownloadableData') }
   }
 
   async function downloadAllZip(results, rawOptions = {}, context = {}) {
     const items = (Array.isArray(results) ? results : []).filter(r => r && r.success && (r.blob || r.base64 || r.url))
     if (!items.length) {
-      throw new Error('没有可打包的成功图片')
+      throw new Error(t('export.noPackableSuccess'))
     }
 
     const options = normalizeDownloadOptions(rawOptions)
@@ -92,8 +93,8 @@ export function useDownload() {
       }
     }
 
-    const exportDir = splitFolders ? '导出/' : ''
-    const originalDir = '原图/'
+    const exportDir = splitFolders ? t('export.exportDir') : ''
+    const originalDir = t('export.originalDir')
 
     for (let i = 0; i < items.length; i++) {
       const r = items[i]
@@ -122,7 +123,7 @@ export function useDownload() {
     }
 
     if (added === 0) {
-      throw new Error(failed.length ? '所有远程图片均无法打包（可能受跨域或链接过期限制）' : '没有可打包的成功图片')
+      throw new Error(failed.length ? t('export.allRemoteFailed') : t('export.noPackableSuccess'))
     }
 
     const blob = await zip.generateAsync({ type: 'blob' })
